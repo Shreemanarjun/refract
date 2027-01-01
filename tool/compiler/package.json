@@ -1,0 +1,14 @@
+{
+  "name": "refract-compiler-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@siglum/engine": "0.2.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
