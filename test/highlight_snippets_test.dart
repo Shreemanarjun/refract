@@ -93,7 +93,7 @@ void main() {
     });
 
     test('insertSnippetAt removes the caret marker and places the cursor there', () {
-      final edit = insertSnippetAt('Hello world', 6, 11, '\\textbf{${snippetCursor}}');
+      final edit = insertSnippetAt('Hello world', 6, 11, '\\textbf{$snippetCursor}');
       expect(edit.source, r'Hello \textbf{}');
       expect(edit.cursor, r'Hello \textbf{'.length);
       final plain = insertSnippetAt('ab', 1, 1, r'\alpha');
@@ -102,7 +102,7 @@ void main() {
     });
 
     test('insertSnippetAt replaces a selected range', () {
-      final edit = insertSnippetAt(r'Use TEXT here', 4, 8, '\\emph{${snippetCursor}}');
+      final edit = insertSnippetAt(r'Use TEXT here', 4, 8, '\\emph{$snippetCursor}');
       expect(edit.source, r'Use \emph{} here');
       expect(edit.cursor, r'Use \emph{'.length);
     });
@@ -114,7 +114,7 @@ void main() {
       expect(context.kind, CompletionKind.command);
       expect(context.start, 0);
       expect(context.items.first.label, r'\documentclass');
-      expect(context.items.first.insertText, '\\documentclass{${snippetCursor}}');
+      expect(context.items.first.insertText, '\\documentclass{$snippetCursor}');
 
       final section = completionContext(r'\subs', 5)!;
       expect(section.items.map((i) => i.label), containsAll([r'\subsection', r'\subsubsection']));

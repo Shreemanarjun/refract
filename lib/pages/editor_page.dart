@@ -12,6 +12,7 @@ import '../components/brand.dart';
 import '../components/icon.dart';
 import '../components/modal_shell.dart';
 import '../components/ui_helpers.dart';
+import '../components/version_badge.dart';
 import '../domain/ai_prompt.dart';
 import '../domain/ai_stream.dart';
 import '../domain/bibtex.dart';
@@ -398,10 +399,8 @@ class _EditorPageState extends SignalState<EditorPage> {
   }
 
   void _syncThreadSelect() {
-    final element = web.document.getElementById('ai-thread-select');
-    if (element is web.HTMLSelectElement) {
-      element.value = _activeThreadId.value ?? '';
-    }
+    final element = asSelectElement(web.document.getElementById('ai-thread-select'));
+    element?.value = _activeThreadId.value ?? '';
   }
 
   CompletionContext? _completionFor(String source, int cursor) {
@@ -917,8 +916,8 @@ class _EditorPageState extends SignalState<EditorPage> {
     if (ok) {
       _controller.showToast('Snapshot link copied');
     } else {
-      final input = web.document.getElementById('share-link-input');
-      if (input is web.HTMLInputElement) {
+      final input = asInputElement(web.document.getElementById('share-link-input'));
+      if (input != null) {
         input.focus();
         input.select();
       }
@@ -1181,8 +1180,8 @@ class _EditorPageState extends SignalState<EditorPage> {
       _activeThreadId.value = null;
       _aiInput.value = '';
     });
-    final input = web.document.getElementById('ai-input');
-    if (input is web.HTMLTextAreaElement) input.value = '';
+    final input = asTextAreaElement(web.document.getElementById('ai-input'));
+    input?.value = '';
     Future.microtask(_syncThreadSelect);
   }
 
@@ -1191,8 +1190,8 @@ class _EditorPageState extends SignalState<EditorPage> {
       _activeThreadId.value = id;
       _aiInput.value = '';
     });
-    final input = web.document.getElementById('ai-input');
-    if (input is web.HTMLTextAreaElement) input.value = '';
+    final input = asTextAreaElement(web.document.getElementById('ai-input'));
+    input?.value = '';
     Future.microtask(_syncThreadSelect);
   }
 
@@ -1220,8 +1219,8 @@ class _EditorPageState extends SignalState<EditorPage> {
 
   void _scrollChatSoon() {
     Future.microtask(() {
-      final element = web.document.getElementById('ai-chat-scroll');
-      if (element is web.HTMLElement) element.scrollTop = element.scrollHeight;
+      final element = asHtmlElement(web.document.getElementById('ai-chat-scroll'));
+      if (element != null) element.scrollTop = element.scrollHeight;
     });
   }
 
@@ -1251,8 +1250,8 @@ class _EditorPageState extends SignalState<EditorPage> {
       _aiInput.value = '';
       _saving.value = 'saving';
     });
-    final input = web.document.getElementById('ai-input');
-    if (input is web.HTMLTextAreaElement) input.value = '';
+    final input = asTextAreaElement(web.document.getElementById('ai-input'));
+    input?.value = '';
     _scheduleSave();
     _scheduleBroadcast();
     _scrollChatSoon();
@@ -1592,10 +1591,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       final active = web.document.activeElement;
       final tag = active?.tagName ?? '';
       final typing =
-          tag == 'TEXTAREA' ||
-          tag == 'INPUT' ||
-          tag == 'SELECT' ||
-          (active is web.HTMLElement && active.isContentEditable);
+          tag == 'TEXTAREA' || tag == 'INPUT' || tag == 'SELECT' || (asHtmlElement(active)?.isContentEditable ?? false);
       if (key == 'z' && !typing) {
         if (_modal.value != null || _controller.settingsOpen.value) return;
         event.preventDefault();
@@ -1684,56 +1680,52 @@ class _EditorPageState extends SignalState<EditorPage> {
   Component build(BuildContext context) {
     final project = _project.value;
     if (project == null) return _missingProject();
-    return div([
+    return div(classes: 'editor-page', [
       _topbar(project),
-      div(
-        [
-          if (_sidebarOpen.value) _sidebar(project),
-          _mainPane(project),
-          if (_aiOpen.value) _aiPanel(project),
-        ],
-        classes: ['editor-workspace', if (!_sidebarOpen.value) 'no-sidebar', if (!_aiOpen.value) 'no-ai'].join(' '),
-      ),
+      div(classes: ['editor-workspace', if (!_sidebarOpen.value) 'no-sidebar', if (!_aiOpen.value) 'no-ai'].join(' '), [
+        if (_sidebarOpen.value) _sidebar(project),
+        _mainPane(project),
+        if (_aiOpen.value) _aiPanel(project),
+      ]),
       if (_modal.value != null) _modalContent(project),
-    ], classes: 'editor-page');
+    ]);
   }
 
   Component _missingProject() {
     return div(
+      classes: 'notfound-page',
+      attributes: {'data-testid': 'project-not-found'},
       [
-        div([
+        div(classes: 'notfound-card', [
           const Icon('file', size: 30),
           h1([Component.text('Project not found')]),
           p([
             Component.text('It may have been deleted from this browser, or this link belongs to a different device.'),
           ]),
-          div([
+          div(classes: 'modal-actions', [
             button(
-              [const Icon('arrowLeft', size: 15), Component.text('Back to home')],
               classes: 'btn btn-outline',
               attributes: {'type': 'button'},
               onClick: _controller.openLanding,
+              [const Icon('arrowLeft', size: 15), Component.text('Back to home')],
             ),
             button(
-              [Component.text('Open workspace'), const Icon('arrowRight', size: 15)],
               classes: 'btn btn-primary',
               attributes: {'type': 'button', 'data-testid': 'project-not-found-workspace'},
               onClick: _controller.openProjects,
+              [Component.text('Open workspace'), const Icon('arrowRight', size: 15)],
             ),
-          ], classes: 'modal-actions'),
-        ], classes: 'notfound-card'),
+          ]),
+        ]),
       ],
-      classes: 'notfound-page',
-      attributes: {'data-testid': 'project-not-found'},
     );
   }
 
   Component _topbar(Project project) {
     final settings = _controller.settings.value;
-    return header([
-      div([
+    return header(classes: 'editor-topbar', [
+      div(classes: 'editor-topbar-left', [
         button(
-          [const Icon('panelLeft', size: 17)],
           classes: 'icon-btn',
           attributes: {
             'type': 'button',
@@ -1742,31 +1734,32 @@ class _EditorPageState extends SignalState<EditorPage> {
             'data-testid': 'toggle-sidebar',
           },
           onClick: () => _update(() => _sidebarOpen.value = !_sidebarOpen.value),
+          [const Icon('panelLeft', size: 17)],
         ),
         Brand(onClick: _controller.openProjects),
-        span([], classes: 'topbar-divider hide-sm'),
+        span(classes: 'topbar-divider hide-sm', []),
         button(
-          [
-            span([Component.text(project.name)], classes: 'project-title-text'),
-            const Icon('edit', size: 13),
-          ],
           classes: 'project-title-btn',
           attributes: {'type': 'button', 'title': 'Rename project', 'data-testid': 'project-title-button'},
           onClick: () => _openModal('renameProject', initial: project.name),
+          [
+            span(classes: 'project-title-text', [Component.text(project.name)]),
+            const Icon('edit', size: 13),
+          ],
         ),
         span(
+          classes: 'save-status save-${_saving.value == 'error' ? 'error' : _saving.value}',
+          attributes: {'data-testid': 'save-status', 'aria-live': 'polite'},
           [
             Icon(_saving.value == 'error' ? 'alert' : 'circleCheck', size: 13),
             Component.text(_saving.value == 'saving' ? 'Saving…' : (_saving.value == 'error' ? 'Not saved' : 'Saved')),
           ],
-          classes: 'save-status save-${_saving.value == 'error' ? 'error' : _saving.value}',
-          attributes: {'data-testid': 'save-status', 'aria-live': 'polite'},
         ),
-      ], classes: 'editor-topbar-left'),
-      div([
+      ]),
+      div(classes: 'editor-topbar-right', [
         _presenceWidget(),
+        const VersionBadge(),
         button(
-          [const Icon('history', size: 15), Component.text('History')],
           classes: 'btn btn-ghost btn-sm btn-icon-md',
           attributes: {
             'type': 'button',
@@ -1775,9 +1768,9 @@ class _EditorPageState extends SignalState<EditorPage> {
             'aria-label': 'Version history',
           },
           onClick: () => _openModal('history'),
+          [const Icon('history', size: 15), Component.text('History')],
         ),
         button(
-          [const Icon('share', size: 15), Component.text('Share')],
           classes: 'btn btn-ghost btn-sm btn-icon-md',
           attributes: {
             'type': 'button',
@@ -1786,9 +1779,9 @@ class _EditorPageState extends SignalState<EditorPage> {
             'aria-label': 'Share project',
           },
           onClick: _openShareModal,
+          [const Icon('share', size: 15), Component.text('Share')],
         ),
         button(
-          [const Icon('settings', size: 17)],
           classes: 'icon-btn',
           attributes: {
             'type': 'button',
@@ -1797,9 +1790,9 @@ class _EditorPageState extends SignalState<EditorPage> {
             'data-testid': 'open-settings',
           },
           onClick: _controller.openSettings,
+          [const Icon('settings', size: 17)],
         ),
         button(
-          [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
           classes: 'icon-btn',
           attributes: {
             'type': 'button',
@@ -1807,9 +1800,9 @@ class _EditorPageState extends SignalState<EditorPage> {
             'data-testid': 'theme-toggle',
           },
           onClick: () => _controller.updateSettings(settings.copyWith(theme: settings.isDark ? 'light' : 'dark')),
+          [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
         ),
         button(
-          [const Icon('sparkles', size: 15), Component.text('AI')],
           classes: 'btn btn-sm btn-ai-toggle ${_aiOpen.value ? 'btn-soft-violet' : 'btn-ghost'}',
           attributes: {
             'type': 'button',
@@ -1819,55 +1812,56 @@ class _EditorPageState extends SignalState<EditorPage> {
             'title': 'Toggle AI assistant',
           },
           onClick: () => _update(() => _aiOpen.value = !_aiOpen.value),
+          [const Icon('sparkles', size: 15), Component.text('AI')],
         ),
         button(
-          [
-            if (_compiling.value)
-              span([], classes: 'spinner spinner-sm', attributes: {'aria-hidden': 'true'})
-            else
-              const Icon('play', size: 14),
-            Component.text(_compiling.value ? 'Compiling…' : 'Compile'),
-          ],
           classes: 'btn btn-primary btn-compile',
           attributes: {'type': 'button', 'data-testid': 'compile-button', if (_compiling.value) 'disabled': 'disabled'},
           onClick: () {
             if (!_compiling.value) unawaited(_compile());
           },
+          [
+            if (_compiling.value)
+              span(classes: 'spinner spinner-sm', attributes: {'aria-hidden': 'true'}, [])
+            else
+              const Icon('play', size: 14),
+            Component.text(_compiling.value ? 'Compiling…' : 'Compile'),
+          ],
         ),
-      ], classes: 'editor-topbar-right'),
-    ], classes: 'editor-topbar');
+      ]),
+    ]);
   }
 
   Component _presenceWidget() {
     final peers = _peers.value.entries.toList();
     final total = peers.length + 1;
     return div(
-      [
-        div([
-          div(
-            [Component.text(initialsFor(_author))],
-            classes: 'avatar avatar-self',
-            attributes: {'title': '$_author (you)'},
-          ),
-          for (final peer in peers.take(3))
-            div(
-              [Component.text(initialsFor(peer.value))],
-              classes: 'avatar avatar-peer',
-              attributes: {'title': peer.value},
-            ),
-          if (peers.length > 3) div([Component.text('+${peers.length - 3}')], classes: 'avatar avatar-more'),
-        ], classes: 'avatar-stack'),
-        span([
-          const Component.element(tag: 'span', classes: 'live-dot'),
-          Component.text('$total live'),
-        ], classes: 'presence-label hide-sm'),
-      ],
       classes: 'presence',
       attributes: {
         'data-testid': 'presence',
         'data-peers': '${peers.length}',
         'aria-label': '$total collaborator${total == 1 ? '' : 's'} live in this browser',
       },
+      [
+        div(classes: 'avatar-stack', [
+          div(
+            classes: 'avatar avatar-self',
+            attributes: {'title': '$_author (you)'},
+            [Component.text(initialsFor(_author))],
+          ),
+          for (final peer in peers.take(3))
+            div(
+              classes: 'avatar avatar-peer',
+              attributes: {'title': peer.value},
+              [Component.text(initialsFor(peer.value))],
+            ),
+          if (peers.length > 3) div(classes: 'avatar avatar-more', [Component.text('+${peers.length - 3}')]),
+        ]),
+        span(classes: 'presence-label hide-sm', [
+          const Component.element(tag: 'span', classes: 'live-dot'),
+          Component.text('$total live'),
+        ]),
+      ],
     );
   }
 
@@ -1883,25 +1877,24 @@ class _EditorPageState extends SignalState<EditorPage> {
       (icon: 'message', label: 'Notes', testId: 'sidebar-tab-comments', badge: project.openComments),
     ];
     return aside(
+      classes: 'sidebar',
+      attributes: {'data-testid': 'sidebar'},
       [
-        div([
-          span([Component.text('Project')], classes: 'sidebar-heading'),
+        div(classes: 'sidebar-top', [
+          span(classes: 'sidebar-heading', [Component.text('Project')]),
           button(
-            [const Icon('panelLeft', size: 15)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {'type': 'button', 'aria-label': 'Collapse sidebar', 'data-testid': 'collapse-sidebar'},
             onClick: () => _update(() => _sidebarOpen.value = false),
+            [const Icon('panelLeft', size: 15)],
           ),
-        ], classes: 'sidebar-top'),
+        ]),
         div(
+          classes: 'sidebar-tabs',
+          attributes: {'role': 'tablist', 'aria-label': 'Project panels'},
           [
             for (var i = 0; i < tabs.length; i++)
               button(
-                [
-                  Icon(tabs[i].icon, size: 16),
-                  span([Component.text(tabs[i].label)], classes: 'sidebar-tab-label'),
-                  if (tabs[i].badge > 0) span([Component.text('${tabs[i].badge}')], classes: 'tab-badge'),
-                ],
                 classes: 'sidebar-tab ${_sidebarTab.value == i ? 'active' : ''}',
                 attributes: {
                   'type': 'button',
@@ -1910,20 +1903,21 @@ class _EditorPageState extends SignalState<EditorPage> {
                   'data-testid': tabs[i].testId,
                 },
                 onClick: () => _update(() => _sidebarTab.value = i),
+                [
+                  Icon(tabs[i].icon, size: 16),
+                  span(classes: 'sidebar-tab-label', [Component.text(tabs[i].label)]),
+                  if (tabs[i].badge > 0) span(classes: 'tab-badge', [Component.text('${tabs[i].badge}')]),
+                ],
               ),
           ],
-          classes: 'sidebar-tabs',
-          attributes: {'role': 'tablist', 'aria-label': 'Project panels'},
         ),
-        div([
+        div(classes: 'sidebar-content', [
           if (_sidebarTab.value == 0) _filesPanel(project),
           if (_sidebarTab.value == 1) _outlinePanel(project),
           if (_sidebarTab.value == 2) _sourcesPanel(project),
           if (_sidebarTab.value == 3) _commentsPanel(project),
-        ], classes: 'sidebar-content'),
+        ]),
       ],
-      classes: 'sidebar',
-      attributes: {'data-testid': 'sidebar'},
     );
   }
 
@@ -1935,23 +1929,20 @@ class _EditorPageState extends SignalState<EditorPage> {
       final dir = file.path.dirName;
       if (dir.isNotEmpty && dir != lastDir) {
         rows.add(
-          div([
+          div(classes: 'file-folder', [
             const Icon('folder', size: 14),
             Component.text(dir),
-          ], classes: 'file-folder'),
+          ]),
         );
       }
       lastDir = dir;
       final isActive = file.path == _activeFile.value;
       rows.add(
         div(
+          classes: 'file-row ${isActive ? 'active' : ''}',
+          attributes: {'data-testid': 'file-row', 'data-file-path': file.path},
           [
             button(
-              [
-                Icon(file.isBinary ? 'image' : (file.path.isBibFile ? 'book' : 'file'), size: 15),
-                span([Component.text(file.path.baseName)], classes: 'file-name'),
-                if (file.path == project.mainFile) span([Component.text('MAIN')], classes: 'mini-badge'),
-              ],
               classes: 'file-row-main',
               attributes: {
                 'type': 'button',
@@ -1960,11 +1951,15 @@ class _EditorPageState extends SignalState<EditorPage> {
                 'data-testid': 'file-open',
               },
               onClick: () => _selectFile(file.path),
+              [
+                Icon(file.isBinary ? 'image' : (file.path.isBibFile ? 'book' : 'file'), size: 15),
+                span(classes: 'file-name', [Component.text(file.path.baseName)]),
+                if (file.path == project.mainFile) span(classes: 'mini-badge', [Component.text('MAIN')]),
+              ],
             ),
-            div([
+            div(classes: 'file-actions', [
               if (file.path.isTexFile && !file.isBinary && file.path != project.mainFile)
                 button(
-                  [const Icon('star', size: 13)],
                   classes: 'file-action',
                   attributes: {
                     'type': 'button',
@@ -1973,9 +1968,9 @@ class _EditorPageState extends SignalState<EditorPage> {
                     'data-testid': 'file-set-main',
                   },
                   onClick: () => _setMainFile(file.path),
+                  [const Icon('star', size: 13)],
                 ),
               button(
-                [const Icon('edit', size: 13)],
                 classes: 'file-action',
                 attributes: {
                   'type': 'button',
@@ -1984,9 +1979,9 @@ class _EditorPageState extends SignalState<EditorPage> {
                   'data-testid': 'file-rename',
                 },
                 onClick: () => _openModal('renameFile', filePath: file.path, initial: file.path),
+                [const Icon('edit', size: 13)],
               ),
               button(
-                [const Icon('trash', size: 13)],
                 classes: 'file-action file-action-danger',
                 attributes: {
                   'type': 'button',
@@ -1995,23 +1990,21 @@ class _EditorPageState extends SignalState<EditorPage> {
                   'data-testid': 'file-delete',
                 },
                 onClick: () => _openModal('deleteFile', filePath: file.path, initial: file.path),
+                [const Icon('trash', size: 13)],
               ),
-            ], classes: 'file-actions'),
+            ]),
           ],
-          classes: 'file-row ${isActive ? 'active' : ''}',
-          attributes: {'data-testid': 'file-row', 'data-file-path': file.path},
         ),
       );
     }
-    return div([
-      div([
+    return div(classes: 'files-panel', [
+      div(classes: 'panel-head', [
         div([
-          span([Component.text('Files')], classes: 'panel-title'),
-          span([Component.text('${files.length}')], classes: 'panel-count'),
+          span(classes: 'panel-title', [Component.text('Files')]),
+          span(classes: 'panel-count', [Component.text('${files.length}')]),
         ]),
-        div([
+        div(classes: 'panel-actions', [
           button(
-            [const Icon('plus', size: 16)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {
               'type': 'button',
@@ -2020,9 +2013,9 @@ class _EditorPageState extends SignalState<EditorPage> {
               'data-testid': 'new-file-button',
             },
             onClick: () => _openModal('newFile'),
+            [const Icon('plus', size: 16)],
           ),
           button(
-            [const Icon('upload', size: 15)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {
               'type': 'button',
@@ -2031,9 +2024,10 @@ class _EditorPageState extends SignalState<EditorPage> {
               'data-testid': 'upload-file-button',
             },
             onClick: () => inputElementById('file-upload')?.click(),
+            [const Icon('upload', size: 15)],
           ),
-        ], classes: 'panel-actions'),
-      ], classes: 'panel-head'),
+        ]),
+      ]),
       input(
         type: InputType.file,
         id: 'file-upload',
@@ -2046,11 +2040,11 @@ class _EditorPageState extends SignalState<EditorPage> {
         },
       ),
       div(classes: 'file-list', attributes: {'data-testid': 'file-list'}, rows),
-      div([
+      div(classes: 'files-footer', [
         const Icon('star', size: 12),
         Component.text('Main file: ${project.mainFile}'),
-      ], classes: 'files-footer'),
-    ], classes: 'files-panel');
+      ]),
+    ]);
   }
 
   Component _outlinePanel(Project project) {
@@ -2061,64 +2055,64 @@ class _EditorPageState extends SignalState<EditorPage> {
     final sections = outlineFile == null ? const <({int level, String title, int line})>[] : _sectionsOf(outlineFile);
     final words = countProjectWords(project);
     final bib = projectBibEntries(project);
-    return div([
-      div([
+    return div(classes: 'outline-panel', [
+      div(classes: 'panel-head', [
         div([
-          span([Component.text('Outline')], classes: 'panel-title'),
-          span([Component.text('${sections.length}')], classes: 'panel-count'),
+          span(classes: 'panel-title', [Component.text('Outline')]),
+          span(classes: 'panel-count', [Component.text('${sections.length}')]),
         ]),
-      ], classes: 'panel-head'),
-      if (outlineFile != null) p([Component.text(outlineFile.path)], classes: 'panel-caption'),
+      ]),
+      if (outlineFile != null) p(classes: 'panel-caption', [Component.text(outlineFile.path)]),
       if (sections.isEmpty)
-        div([
+        div(classes: 'panel-empty', [
           const Icon('layers', size: 22),
           Component.text('No headings yet. Add \\section{...} and they will appear here.'),
-        ], classes: 'panel-empty')
+        ])
       else
-        div([
+        div(classes: 'outline-list', [
           for (final section in sections)
             button(
-              [
-                Icon(section.level == 0 ? 'book' : 'chevronRight', size: section.level == 0 ? 14 : 12),
-                span([
-                  Component.text(section.title.isEmpty ? 'Untitled section' : section.title),
-                ], classes: 'outline-title'),
-                span([Component.text('${section.line}')], classes: 'outline-line'),
-              ],
               classes: 'outline-item level-${section.level}',
               attributes: {'type': 'button', 'data-testid': 'outline-item', 'data-line': '${section.line}'},
               onClick: () => _jumpToLocation(outlineFile?.path ?? project.mainFile, section.line),
+              [
+                Icon(section.level == 0 ? 'book' : 'chevronRight', size: section.level == 0 ? 14 : 12),
+                span(classes: 'outline-title', [
+                  Component.text(section.title.isEmpty ? 'Untitled section' : section.title),
+                ]),
+                span(classes: 'outline-line', [Component.text('${section.line}')]),
+              ],
             ),
-        ], classes: 'outline-list'),
-      div([
+        ]),
+      div(classes: 'stat-grid', [
         _statTile('Words', '$words'),
         _statTile('Read time', readingTime(words)),
         _statTile('Files', '${project.files.length}'),
         _statTile('Sources', '${bib.length}'),
-      ], classes: 'stat-grid'),
-    ], classes: 'outline-panel');
+      ]),
+    ]);
   }
 
   Component _statTile(String label, String value) {
-    return div([
-      span([Component.text(value)], classes: 'stat-tile-value'),
-      span([Component.text(label)], classes: 'stat-tile-label'),
-    ], classes: 'stat-tile');
+    return div(classes: 'stat-tile', [
+      span(classes: 'stat-tile-value', [Component.text(value)]),
+      span(classes: 'stat-tile-label', [Component.text(label)]),
+    ]);
   }
 
   Component _sourcesPanel(Project project) {
     final entries = projectBibEntries(project);
-    return div([
-      div([
+    return div(classes: 'sources-panel', [
+      div(classes: 'panel-head', [
         div([
-          span([Component.text('Sources')], classes: 'panel-title'),
-          span([Component.text('${entries.length}')], classes: 'panel-count'),
+          span(classes: 'panel-title', [Component.text('Sources')]),
+          span(classes: 'panel-count', [Component.text('${entries.length}')]),
         ]),
-      ], classes: 'panel-head'),
-      p([
+      ]),
+      p(classes: 'panel-caption', [
         Component.text('Search OpenAlex (Crossref fallback) and turn a paper into BibTeX.'),
-      ], classes: 'panel-caption'),
-      div([
+      ]),
+      div(classes: 'lit-search', [
         const Icon('search', size: 15),
         input<String>(
           classes: 'lit-search-input',
@@ -2142,7 +2136,6 @@ class _EditorPageState extends SignalState<EditorPage> {
           },
         ),
         button(
-          [Component.text(_litLoading.value ? 'Searching…' : 'Search')],
           classes: 'btn btn-primary btn-sm',
           attributes: {
             'type': 'button',
@@ -2152,110 +2145,112 @@ class _EditorPageState extends SignalState<EditorPage> {
           onClick: () {
             if (!_litLoading.value) unawaited(_searchLiterature());
           },
+          [Component.text(_litLoading.value ? 'Searching…' : 'Search')],
         ),
-      ], classes: 'lit-search'),
+      ]),
       if (_litError.value.isNotEmpty)
         div(
+          classes: 'inline-error',
+          attributes: {'role': 'alert', 'data-testid': 'lit-error'},
           [
             const Icon('alert', size: 15),
             Component.text(_litError.value),
           ],
-          classes: 'inline-error',
-          attributes: {'role': 'alert', 'data-testid': 'lit-error'},
         ),
       if (_litLoading.value)
-        div([
-          span([], classes: 'spinner spinner-sm'),
+        div(classes: 'panel-loading', [
+          span(classes: 'spinner spinner-sm', []),
           Component.text('Searching OpenAlex and Crossref…'),
-        ], classes: 'panel-loading'),
+        ]),
       if (_litNotice.value.isNotEmpty && !_litLoading.value)
-        p([Component.text(_litNotice.value)], classes: 'lit-notice'),
+        p(classes: 'lit-notice', [Component.text(_litNotice.value)]),
       if (_litResults.value.isNotEmpty && !_litLoading.value) ...[
-        div([
+        div(classes: 'lit-source', [
           Component.text('${_litResults.value.length} results from ${_litSource.value}'),
-        ], classes: 'lit-source'),
-        div([
+        ]),
+        div(classes: 'lit-results', [
           for (final paper in _litResults.value) _litResultCard(project, paper),
-        ], classes: 'lit-results'),
+        ]),
       ] else if (_litSearched.value && !_litLoading.value && _litError.value.isEmpty && _litResults.value.isEmpty)
-        div([
+        div(classes: 'panel-empty', [
           const Icon('search', size: 22),
           Component.text('No papers matched that search. Try fewer or broader keywords.'),
-        ], classes: 'panel-empty'),
-      div([
-        div([
+        ]),
+      div(classes: 'bib-section', [
+        div(classes: 'bib-head', [
           const Icon('book', size: 14),
           Component.text('Bibliography'),
-          span([Component.text('${entries.length}')], classes: 'panel-count'),
-        ], classes: 'bib-head'),
+          span(classes: 'panel-count', [Component.text('${entries.length}')]),
+        ]),
         if (entries.isEmpty)
-          div([
+          div(classes: 'panel-empty', [
             const Icon('book', size: 22),
             Component.text('No entries yet. Search above to add one, or edit your .bib file directly.'),
-          ], classes: 'panel-empty')
+          ])
         else
           for (final entry in entries) _bibCard(entry),
-      ], classes: 'bib-section'),
-    ], classes: 'sources-panel');
+      ]),
+    ]);
   }
 
   Component _litResultCard(Project project, Paper paper) {
     final exists = _paperInBib(project, paper);
     return div(
+      classes: 'lit-card',
+      attributes: {'data-testid': 'lit-result'},
       [
-        div([Component.text(paper.title)], classes: 'lit-title'),
-        div([Component.text(paper.authorLine)], classes: 'lit-authors'),
-        div([
+        div(classes: 'lit-title', [Component.text(paper.title)]),
+        div(classes: 'lit-authors', [Component.text(paper.authorLine)]),
+        div(classes: 'lit-meta', [
           if (paper.year != null) span([Component.text('${paper.year}')]),
-          if (paper.venue.isNotEmpty) span([Component.text(paper.venue)], classes: 'lit-venue'),
-          span([Component.text('${paper.citedBy} citations')], classes: 'lit-cites'),
-        ], classes: 'lit-meta'),
-        div([
+          if (paper.venue.isNotEmpty) span(classes: 'lit-venue', [Component.text(paper.venue)]),
+          span(classes: 'lit-cites', [Component.text('${paper.citedBy} citations')]),
+        ]),
+        div(classes: 'lit-actions', [
           if (paper.link != null)
             button(
-              [Component.text('View paper'), const Icon('external', size: 12)],
               classes: 'link-btn',
               attributes: {'type': 'button', 'data-testid': 'lit-view', 'title': paper.link!},
               onClick: () => openExternal(paper.link!),
+              [Component.text('View paper'), const Icon('external', size: 12)],
             ),
-          div([], classes: 'topbar-spacer'),
+          div(classes: 'topbar-spacer', []),
           if (exists)
             span(
+              classes: 'badge badge-green',
+              attributes: {'data-testid': 'lit-added-badge'},
               [
                 const Icon('check', size: 12),
                 Component.text('In bibliography'),
               ],
-              classes: 'badge badge-green',
-              attributes: {'data-testid': 'lit-added-badge'},
             )
           else ...[
             button(
-              [Component.text('Add')],
               classes: 'btn btn-ghost btn-xs',
               attributes: {'type': 'button', 'data-testid': 'lit-add'},
               onClick: () => _addPaper(paper, cite: false),
+              [Component.text('Add')],
             ),
             button(
-              [const Icon('plus', size: 12), Component.text('Add & cite')],
               classes: 'btn btn-ink btn-xs',
               attributes: {'type': 'button', 'data-testid': 'lit-add-cite'},
               onClick: () => _addPaper(paper, cite: true),
+              [const Icon('plus', size: 12), Component.text('Add & cite')],
             ),
           ],
-        ], classes: 'lit-actions'),
+        ]),
       ],
-      classes: 'lit-card',
-      attributes: {'data-testid': 'lit-result'},
     );
   }
 
   Component _bibCard(BibEntry entry) {
     return div(
+      classes: 'bib-card',
+      attributes: {'data-testid': 'bib-entry', 'data-bib-key': entry.key},
       [
-        div([
-          span([Component.text(entry.key)], classes: 'bib-key'),
+        div(classes: 'bib-card-top', [
+          span(classes: 'bib-key', [Component.text(entry.key)]),
           button(
-            [const Icon('quote', size: 12), Component.text('Cite')],
             classes: 'btn btn-ghost btn-xs',
             attributes: {
               'type': 'button',
@@ -2263,63 +2258,63 @@ class _EditorPageState extends SignalState<EditorPage> {
               'title': 'Insert \\cite{${entry.key}} at the cursor',
             },
             onClick: () => _insertTemplateText('\\cite{${entry.key}}'),
+            [const Icon('quote', size: 12), Component.text('Cite')],
           ),
-        ], classes: 'bib-card-top'),
-        if (entry.displayTitle.isNotEmpty) div([Component.text(entry.displayTitle)], classes: 'bib-title'),
-        div([
+        ]),
+        if (entry.displayTitle.isNotEmpty) div(classes: 'bib-title', [Component.text(entry.displayTitle)]),
+        div(classes: 'bib-meta', [
           Component.text('${entry.displayAuthors}${entry.year.isEmpty ? '' : ' · ${entry.year}'}'),
-        ], classes: 'bib-meta'),
+        ]),
       ],
-      classes: 'bib-card',
-      attributes: {'data-testid': 'bib-entry', 'data-bib-key': entry.key},
     );
   }
 
   Component _commentsPanel(Project project) {
     final comments = List<ProjectComment>.from(project.comments);
-    comments.sort((a, b) {
-      if (a.resolved != b.resolved) return a.resolved ? 1 : -1;
-      return b.createdAt.compareTo(a.createdAt);
+    comments.sort((left, right) {
+      if (left.resolved != right.resolved) return left.resolved ? 1 : -1;
+      return right.createdAt.compareTo(left.createdAt);
     });
     final open = project.openComments;
-    return div([
-      div([
+    return div(classes: 'comments-panel', [
+      div(classes: 'panel-head', [
         div([
-          span([Component.text('Review notes')], classes: 'panel-title'),
-          span([Component.text('$open open')], classes: 'panel-count'),
+          span(classes: 'panel-title', [Component.text('Review notes')]),
+          span(classes: 'panel-count', [Component.text('$open open')]),
         ]),
         button(
-          [const Icon('plus', size: 13), Component.text('New comment')],
           classes: 'btn btn-outline btn-xs',
           attributes: {'type': 'button', 'data-testid': 'new-comment-button'},
           onClick: _startCommentFromSelection,
+          [const Icon('plus', size: 13), Component.text('New comment')],
         ),
-      ], classes: 'panel-head'),
-      p([
+      ]),
+      p(classes: 'panel-caption', [
         Component.text('Select text in the editor, then add a note. Notes sync across open tabs with the project.'),
-      ], classes: 'panel-caption'),
+      ]),
       if (_commentComposing.value)
         div(
+          classes: 'comment-composer',
+          attributes: {'data-testid': 'comment-composer'},
           [
             if (_commentQuote.value.isNotEmpty)
-              div([
-                span([
+              div(classes: 'comment-quote', [
+                span(classes: 'comment-quote-line', [
                   Component.text('${_commentTargetFile.value.baseName}:${_commentLine.value}'),
-                ], classes: 'comment-quote-line'),
+                ]),
                 Component.text(_commentQuote.value),
-              ], classes: 'comment-quote'),
+              ]),
             textarea(
-              [],
               classes: 'input comment-textarea',
               id: 'comment-body-input',
               rows: 3,
               placeholder: 'Write a comment for your co-authors…',
               attributes: {'aria-label': 'Comment text', 'data-testid': 'comment-body-input'},
               onInput: (value) => _commentBody.value = value,
+              [],
             ),
-            div([
+            div(classes: 'comment-composer-actions', [
               button(
-                [Component.text('Cancel')],
                 classes: 'btn btn-ghost btn-xs',
                 attributes: {'type': 'button', 'data-testid': 'comment-cancel'},
                 onClick: () => _update(() {
@@ -2327,74 +2322,73 @@ class _EditorPageState extends SignalState<EditorPage> {
                   _commentBody.value = '';
                   _commentQuote.value = '';
                 }),
+                [Component.text('Cancel')],
               ),
               button(
-                [const Icon('send', size: 12), Component.text('Post comment')],
                 classes: 'btn btn-primary btn-xs',
                 attributes: {'type': 'button', 'data-testid': 'comment-post'},
                 onClick: _postComment,
+                [const Icon('send', size: 12), Component.text('Post comment')],
               ),
-            ], classes: 'comment-composer-actions'),
+            ]),
           ],
-          classes: 'comment-composer',
-          attributes: {'data-testid': 'comment-composer'},
         ),
       if (comments.isEmpty && !_commentComposing.value)
-        div([
+        div(classes: 'panel-empty', [
           const Icon('message', size: 22),
           Component.text('No review notes yet. Leave feedback on a sentence or an equation.'),
-        ], classes: 'panel-empty')
+        ])
       else
         for (final comment in comments) _commentCard(comment),
-    ], classes: 'comments-panel');
+    ]);
   }
 
   Component _commentCard(ProjectComment comment) {
     return div(
+      classes: 'comment-card ${comment.resolved ? 'resolved' : ''}',
+      attributes: {'data-testid': 'comment-card', 'data-comment-id': comment.id},
       [
-        div([
-          div([Component.text(initialsFor(comment.author))], classes: 'avatar avatar-small'),
-          div([
-            span([Component.text(comment.author)], classes: 'comment-author'),
-            span([
+        div(classes: 'comment-head', [
+          div(classes: 'avatar avatar-small', [Component.text(initialsFor(comment.author))]),
+          div(classes: 'comment-who', [
+            span(classes: 'comment-author', [Component.text(comment.author)]),
+            span(classes: 'comment-time', [
               Component.text('${timeAgo(comment.createdAt)} · ${comment.filePath.baseName}:${comment.line}'),
-            ], classes: 'comment-time'),
-          ], classes: 'comment-who'),
-          if (comment.resolved) span([Component.text('Resolved')], classes: 'badge badge-green'),
-        ], classes: 'comment-head'),
+            ]),
+          ]),
+          if (comment.resolved) span(classes: 'badge badge-green', [Component.text('Resolved')]),
+        ]),
         if (comment.quote.isNotEmpty)
-          div([
-            span([Component.text('${comment.filePath.baseName}:${comment.line}')], classes: 'comment-quote-line'),
+          div(classes: 'comment-quote', [
+            span(classes: 'comment-quote-line', [Component.text('${comment.filePath.baseName}:${comment.line}')]),
             Component.text(comment.quote),
-          ], classes: 'comment-quote'),
-        p([Component.text(comment.body)], classes: 'comment-body'),
-        div([
+          ]),
+        p(classes: 'comment-body', [Component.text(comment.body)]),
+        div(classes: 'comment-actions', [
           button(
-            [const Icon('arrowRight', size: 12), Component.text('Jump to line')],
             classes: 'btn btn-ghost btn-xs',
             attributes: {'type': 'button', 'data-testid': 'comment-jump'},
             onClick: () => _jumpToLocation(comment.filePath, comment.line),
+            [const Icon('arrowRight', size: 12), Component.text('Jump to line')],
           ),
-          div([], classes: 'topbar-spacer'),
+          div(classes: 'topbar-spacer', []),
           button(
+            classes: 'btn btn-ghost btn-xs',
+            attributes: {'type': 'button', 'data-testid': 'comment-resolve'},
+            onClick: () => _toggleCommentResolved(comment),
             [
               Icon(comment.resolved ? 'undo' : 'check', size: 12),
               Component.text(comment.resolved ? 'Reopen' : 'Resolve'),
             ],
-            classes: 'btn btn-ghost btn-xs',
-            attributes: {'type': 'button', 'data-testid': 'comment-resolve'},
-            onClick: () => _toggleCommentResolved(comment),
           ),
           button(
-            [const Icon('trash', size: 13)],
             classes: 'file-action file-action-danger',
             attributes: {'type': 'button', 'aria-label': 'Delete comment', 'data-testid': 'comment-delete'},
             onClick: () => _deleteComment(comment.id),
+            [const Icon('trash', size: 13)],
           ),
-        ], classes: 'comment-actions'),
+        ]),
       ],
-      classes: 'comment-card ${comment.resolved ? 'resolved' : ''}',
-      attributes: {'data-testid': 'comment-card', 'data-comment-id': comment.id},
     );
   }
 
@@ -2407,50 +2401,50 @@ class _EditorPageState extends SignalState<EditorPage> {
     final path = file?.path ?? project.mainFile;
     final isBinary = file?.isBinary ?? false;
     return mainEl([
-      div([
-        div([
+      div(classes: 'doc-toolbar', [
+        div(classes: 'doc-file-info', [
           Icon(isBinary ? 'image' : (path.isBibFile ? 'book' : 'file'), size: 15),
-          span([Component.text(path)], classes: 'doc-file-name', attributes: {'data-testid': 'active-file-name'}),
-          if (path == project.mainFile) span([Component.text('MAIN')], classes: 'mini-badge'),
-          if (isBinary) span([Component.text('BINARY')], classes: 'mini-badge'),
-        ], classes: 'doc-file-info'),
+          span(classes: 'doc-file-name', attributes: {'data-testid': 'active-file-name'}, [Component.text(path)]),
+          if (path == project.mainFile) span(classes: 'mini-badge', [Component.text('MAIN')]),
+          if (isBinary) span(classes: 'mini-badge', [Component.text('BINARY')]),
+        ]),
         if (!isBinary)
           div(
+            classes: 'layout-switch',
+            attributes: {'role': 'group', 'aria-label': 'Editor layout'},
             [
               _layoutButton('editor', 'Editor', 'panelLeft'),
               _layoutButton('split', 'Split', 'columns'),
               _layoutButton('preview', 'PDF', 'file'),
             ],
-            classes: 'layout-switch',
-            attributes: {'role': 'group', 'aria-label': 'Editor layout'},
           ),
-      ], classes: 'doc-toolbar'),
+      ]),
       if (file == null)
-        div([
+        div(classes: 'binary-pane', [
           const Icon('file', size: 32),
           h3([Component.text('Select a file from the sidebar')]),
           p([Component.text('Choose a .tex file to edit, or upload an image to include in your paper.')]),
-        ], classes: 'binary-pane')
+        ])
       else if (isBinary)
         _binaryPane(file)
       else
-        div([
+        div(classes: 'doc-body layout-${_layout.value}', [
           if (_layout.value != 'preview') _editorPane(file),
           if (_layout.value != 'editor') _previewPane(),
-        ], classes: 'doc-body layout-${_layout.value}'),
+        ]),
     ], classes: 'editor-main');
   }
 
   Component _layoutButton(String value, String label, String icon) {
     final active = _layout.value == value;
     return button(
-      [
-        Icon(icon, size: 14),
-        span([Component.text(label)], classes: 'hide-sm'),
-      ],
       classes: 'layout-btn ${active ? 'active' : ''}',
       attributes: {'type': 'button', 'aria-pressed': '$active', 'data-testid': 'layout-$value', 'title': '$label view'},
       onClick: () => _update(() => _layout.value = value),
+      [
+        Icon(icon, size: 14),
+        span(classes: 'hide-sm', [Component.text(label)]),
+      ],
     );
   }
 
@@ -2458,33 +2452,33 @@ class _EditorPageState extends SignalState<EditorPage> {
     final bytes = base64Decode(file.content);
     final isImage = const {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'}.contains(file.path.extension);
     return div(
+      classes: 'binary-pane',
+      attributes: {'data-testid': 'binary-pane'},
       [
         if (isImage)
-          div([
+          div(classes: 'binary-preview', [
             img(
               src: 'data:image/${file.path.extension == 'jpg' ? 'jpeg' : file.path.extension};base64,${file.content}',
               alt: 'Preview of ${file.path}',
             ),
-          ], classes: 'binary-preview')
+          ])
         else
-          div([const Icon('image', size: 32)], classes: 'binary-icon'),
+          div(classes: 'binary-icon', [const Icon('image', size: 32)]),
         h3([Component.text(file.path.baseName)]),
-        p([Component.text('${file.path} · ${formatBytes(bytes.length)}')], classes: 'binary-path'),
-        p([
+        p(classes: 'binary-path', [Component.text('${file.path} · ${formatBytes(bytes.length)}')]),
+        p(classes: 'binary-note', [
           Component.text(
             'Binary assets are included automatically when the project compiles. Reference this file from LaTeX with \\includegraphics{${file.path}} or your package command of choice.',
           ),
-        ], classes: 'binary-note'),
+        ]),
       ],
-      classes: 'binary-pane',
-      attributes: {'data-testid': 'binary-pane'},
     );
   }
 
   Component _editorToolbar(ProjectFile file) {
     final words = countLatexWords(file.content);
-    return div([
-      div([
+    return div(classes: 'editor-toolbar', [
+      div(classes: 'toolbar-group', [
         _toolButton(
           '',
           'Undo (Ctrl/⌘+Z)',
@@ -2501,7 +2495,7 @@ class _EditorPageState extends SignalState<EditorPage> {
           iconName: 'redo',
           enabled: _project.value?.canRedo ?? false,
         ),
-        span([], classes: 'toolbar-divider'),
+        span(classes: 'toolbar-divider', []),
         _toolButton('B', 'Bold', 'toolbar-bold', () => _insertSnippet(snippetById['textbf']!.template)),
         _toolButton('I', 'Italic', 'toolbar-italic', () => _insertSnippet(snippetById['emph']!.template)),
         _toolButton('§', 'Section heading', 'toolbar-section', () => _insertSnippet(snippetById['section']!.template)),
@@ -2513,22 +2507,22 @@ class _EditorPageState extends SignalState<EditorPage> {
         ),
         _toolButton('@', 'Insert citation', 'toolbar-cite', () => _openModal('citations')),
         button(
+          classes: 'tool-btn tool-btn-wide',
+          attributes: {'type': 'button', 'title': 'Comment on selection', 'data-testid': 'toolbar-comment'},
+          onClick: _startCommentFromSelection,
           [
             const Icon('message', size: 14),
             span([Component.text('Comment')]),
           ],
-          classes: 'tool-btn tool-btn-wide',
-          attributes: {'type': 'button', 'title': 'Comment on selection', 'data-testid': 'toolbar-comment'},
-          onClick: _startCommentFromSelection,
         ),
-      ], classes: 'toolbar-group'),
-      div([], classes: 'topbar-spacer'),
+      ]),
+      div(classes: 'topbar-spacer', []),
       span(
-        [Component.text('$words ${words == 1 ? 'word' : 'words'}')],
         classes: 'word-count',
         attributes: {'data-testid': 'word-count'},
+        [Component.text('$words ${words == 1 ? 'word' : 'words'}')],
       ),
-    ], classes: 'editor-toolbar');
+    ]);
   }
 
   Component _toolButton(
@@ -2540,7 +2534,6 @@ class _EditorPageState extends SignalState<EditorPage> {
     bool enabled = true,
   }) {
     return button(
-      [if (iconName != null) Icon(iconName, size: 14) else Component.text(label)],
       classes: 'tool-btn',
       attributes: {
         'type': 'button',
@@ -2550,6 +2543,7 @@ class _EditorPageState extends SignalState<EditorPage> {
         if (!enabled) 'disabled': 'disabled',
       },
       onClick: enabled ? onClick : null,
+      [if (iconName != null) Icon(iconName, size: 14) else Component.text(label)],
     );
   }
 
@@ -2557,29 +2551,30 @@ class _EditorPageState extends SignalState<EditorPage> {
     final tokens = highlightLatex(file.content);
     final lineCount = countLines(file.content);
     return section(
+      classes: 'editor-pane',
+      attributes: {'aria-label': 'LaTeX source editor'},
       [
         _editorToolbar(file),
-        div([
+        div(classes: 'code-editor', [
           div(
-            [
-              for (var i = 1; i <= lineCount; i++) div([Component.text('$i')], classes: 'line-no'),
-            ],
             classes: 'code-lines',
             id: 'latex-editor-lines',
             attributes: {'aria-hidden': 'true'},
+            [
+              for (var i = 1; i <= lineCount; i++) div(classes: 'line-no', [Component.text('$i')]),
+            ],
           ),
-          div([
+          div(classes: 'code-area', [
             pre(
-              [
-                for (final token in tokens) span([Component.text(token.text)], classes: highlightClassFor(token.type)),
-                if (file.content.endsWith('\n')) Component.text('\n'),
-              ],
               classes: 'code-highlight',
               id: 'latex-editor-highlight',
               attributes: {'aria-hidden': 'true'},
+              [
+                for (final token in tokens) span(classes: highlightClassFor(token.type), [Component.text(token.text)]),
+                if (file.content.endsWith('\n')) Component.text('\n'),
+              ],
             ),
             textarea(
-              [],
               classes: 'code-input',
               id: 'latex-editor-input',
               attributes: {
@@ -2598,14 +2593,13 @@ class _EditorPageState extends SignalState<EditorPage> {
                 'click': (event) => _onEditorCursorActivity(event),
                 'scroll': (event) => _onEditorScroll(event),
               },
+              [],
             ),
-          ], classes: 'code-area'),
+          ]),
           if (_symbolsOpen.value) _symbolsPopover(),
           if (_completion.value != null) _completionMenu(),
-        ], classes: 'code-editor'),
+        ]),
       ],
-      classes: 'editor-pane',
-      attributes: {'aria-label': 'LaTeX source editor'},
     );
   }
 
@@ -2618,18 +2612,15 @@ class _EditorPageState extends SignalState<EditorPage> {
     };
     final index = _completionIndex.value.clamp(0, context.items.length - 1);
     return div(
+      classes: 'autocomplete-menu',
+      attributes: {'data-testid': 'autocomplete-menu', 'role': 'listbox', 'aria-label': kindLabel},
       [
-        div([
+        div(classes: 'completion-head', [
           span([Component.text(kindLabel)]),
-          span([Component.text('↑↓ navigate · ↵ insert · esc close')], classes: 'completion-hint'),
-        ], classes: 'completion-head'),
+          span(classes: 'completion-hint', [Component.text('↑↓ navigate · ↵ insert · esc close')]),
+        ]),
         for (var i = 0; i < context.items.length; i++)
           button(
-            [
-              span([Component.text(context.items[i].label)], classes: 'completion-label'),
-              span([Component.text(context.items[i].detail)], classes: 'completion-detail'),
-              if (i == index) const Icon('arrowRight', size: 13),
-            ],
             classes: 'completion-item ${i == index ? 'active' : ''}',
             attributes: {
               'type': 'button',
@@ -2640,41 +2631,44 @@ class _EditorPageState extends SignalState<EditorPage> {
               'data-label': context.items[i].label,
             },
             onClick: () => _applyCompletionItem(context.items[i]),
+            [
+              span(classes: 'completion-label', [Component.text(context.items[i].label)]),
+              span(classes: 'completion-detail', [Component.text(context.items[i].detail)]),
+              if (i == index) const Icon('arrowRight', size: 13),
+            ],
           ),
       ],
-      classes: 'autocomplete-menu',
-      attributes: {'data-testid': 'autocomplete-menu', 'role': 'listbox', 'aria-label': kindLabel},
     );
   }
 
   Component _symbolsPopover() {
     return div(
+      classes: 'symbol-popover',
+      attributes: {'data-testid': 'symbols-popover'},
       [
-        div([
-          span([Component.text('Insert snippet')], classes: 'panel-title'),
+        div(classes: 'symbol-head', [
+          span(classes: 'panel-title', [Component.text('Insert snippet')]),
           button(
-            [const Icon('close', size: 14)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {'type': 'button', 'aria-label': 'Close snippet palette', 'data-testid': 'symbols-close'},
             onClick: () => _update(() => _symbolsOpen.value = false),
+            [const Icon('close', size: 14)],
           ),
-        ], classes: 'symbol-head'),
+        ]),
         for (final group in snippetGroups)
-          div([
-            div([Component.text(group.title)], classes: 'snippet-group-title'),
-            div([
+          div(classes: 'snippet-group', [
+            div(classes: 'snippet-group-title', [Component.text(group.title)]),
+            div(classes: 'snippet-grid', [
               for (final item in group.items)
                 button(
-                  [Component.text(item.label)],
                   classes: 'snippet-chip',
                   attributes: {'type': 'button', 'title': item.detail, 'data-testid': 'snippet-${item.id}'},
                   onClick: () => _insertSnippet(item.template),
+                  [Component.text(item.label)],
                 ),
-            ], classes: 'snippet-grid'),
-          ], classes: 'snippet-group'),
+            ]),
+          ]),
       ],
-      classes: 'symbol-popover',
-      attributes: {'data-testid': 'symbols-popover'},
     );
   }
 
@@ -2690,190 +2684,184 @@ class _EditorPageState extends SignalState<EditorPage> {
         ? 'compiling'
         : (compile == null ? 'idle' : (compile.success ? 'ready' : 'error'));
     return section(
+      classes: 'preview-pane',
+      attributes: {'aria-label': 'Compiled PDF preview'},
       [
-        div([
-          div([
+        div(classes: 'preview-header', [
+          div(classes: 'preview-title', [
             const Icon('file', size: 15),
             span([Component.text('PDF preview')]),
             span(
-              [Component.text(status)],
               classes: 'preview-status status-$statusClass',
               attributes: {'data-testid': 'preview-status'},
+              [Component.text(status)],
             ),
-          ], classes: 'preview-title'),
-          div([
+          ]),
+          div(classes: 'preview-actions', [
             if (compile != null && compile.success) ...[
-              span([Component.text(formatBytes(compile.bytes))], classes: 'preview-size'),
+              span(classes: 'preview-size', [Component.text(formatBytes(compile.bytes))]),
               button(
-                [const Icon('external', size: 13), Component.text('Open')],
                 classes: 'btn btn-ghost btn-xs',
                 attributes: {'type': 'button', 'data-testid': 'open-pdf', 'title': 'Open the PDF in a new tab'},
                 onClick: () => openExternal(compile.pdfUrl!),
+                [const Icon('external', size: 13), Component.text('Open')],
               ),
               button(
-                [const Icon('download', size: 13), Component.text('Download PDF')],
                 classes: 'btn btn-ink btn-xs',
                 attributes: {'type': 'button', 'data-testid': 'download-pdf'},
                 onClick: _downloadPdf,
+                [const Icon('download', size: 13), Component.text('Download PDF')],
               ),
             ],
-          ], classes: 'preview-actions'),
-        ], classes: 'preview-header'),
+          ]),
+        ]),
         if (!_compiling.value && compile != null && compile.success && compile.warning.isNotEmpty)
           div(
+            classes: 'compile-warning',
+            attributes: {'role': 'status', 'data-testid': 'compile-warning'},
             [
               const Icon('info', size: 15),
               span([Component.text(compile.warning)]),
             ],
-            classes: 'compile-warning',
-            attributes: {'role': 'status', 'data-testid': 'compile-warning'},
           ),
-        div([
+        div(classes: 'preview-body', [
           if (_compiling.value)
             div(
+              classes: 'preview-state preview-compiling',
+              attributes: {'data-testid': 'compile-progress'},
               [
-                div([
-                  div([], classes: 'skeleton-title'),
-                  div([], classes: 'skeleton-line w-90'),
-                  div([], classes: 'skeleton-line w-75'),
-                  div([], classes: 'skeleton-line w-85'),
-                  div([], classes: 'skeleton-eq'),
-                  div([], classes: 'skeleton-line w-80'),
-                  div([], classes: 'skeleton-line w-60'),
-                ], classes: 'paper-skeleton'),
-                div([
-                  span([], classes: 'spinner'),
+                div(classes: 'paper-skeleton', [
+                  div(classes: 'skeleton-title', []),
+                  div(classes: 'skeleton-line w-90', []),
+                  div(classes: 'skeleton-line w-75', []),
+                  div(classes: 'skeleton-line w-85', []),
+                  div(classes: 'skeleton-eq', []),
+                  div(classes: 'skeleton-line w-80', []),
+                  div(classes: 'skeleton-line w-60', []),
+                ]),
+                div(classes: 'compile-progress-card', [
+                  span(classes: 'spinner', []),
                   h3([Component.text('Compiling your paper…')]),
                   p(
+                    attributes: {'data-testid': 'compile-detail'},
                     [
                       Component.text(
                         _compileResultDetail.value.isEmpty ? 'Starting the TeX engine…' : _compileResultDetail.value,
                       ),
                     ],
-                    attributes: {'data-testid': 'compile-detail'},
                   ),
-                  span([
+                  span(classes: 'compile-hint', [
                     Component.text(
                       'TeX Live runs locally in your browser. The first build downloads the engine; later builds are much faster.',
                     ),
-                  ], classes: 'compile-hint'),
-                ], classes: 'compile-progress-card'),
+                  ]),
+                ]),
               ],
-              classes: 'preview-state preview-compiling',
-              attributes: {'data-testid': 'compile-progress'},
             )
           else if (compile == null)
-            div([
-              div([const RefractMark(size: 42)], classes: 'empty-orb'),
+            div(classes: 'preview-state preview-empty', [
+              div(classes: 'empty-orb', [const RefractMark(size: 42)]),
               h3([Component.text('Compile to see your PDF')]),
-              p([
+              p(classes: 'preview-empty-copy', [
                 Component.text(
                   'Refract compiles real LaTeX in a Web Worker — no server, no build queue. Your PDF and log never leave this browser.',
                 ),
-              ], classes: 'preview-empty-copy'),
+              ]),
               button(
-                [const Icon('play', size: 14), Component.text('Compile document')],
                 classes: 'btn btn-primary',
                 attributes: {'type': 'button', 'data-testid': 'compile-empty-button'},
                 onClick: () {
                   if (!_compiling.value) unawaited(_compile());
                 },
+                [const Icon('play', size: 14), Component.text('Compile document')],
               ),
-              span([Component.text('or press Ctrl/⌘ + Enter')], classes: 'kbd-hint'),
-            ], classes: 'preview-state preview-empty')
+              span(classes: 'kbd-hint', [Component.text('or press Ctrl/⌘ + Enter')]),
+            ])
           else if (!compile.success)
             div(
+              classes: 'preview-state preview-error',
+              attributes: {'data-testid': 'compile-error'},
               [
-                div([
-                  div([
-                    span([const Icon('alert', size: 18)], classes: 'error-icon'),
+                div(classes: 'error-card', [
+                  div(classes: 'error-head', [
+                    span(classes: 'error-icon', [const Icon('alert', size: 18)]),
                     div([
                       h3([Component.text('Compilation failed')]),
-                      span([Component.text('The TeX engine stopped before producing a PDF.')], classes: 'error-sub'),
+                      span(classes: 'error-sub', [Component.text('The TeX engine stopped before producing a PDF.')]),
                     ]),
-                  ], classes: 'error-head'),
+                  ]),
                   p(
-                    [Component.text(compile.error.trim().isEmpty ? 'Unknown LaTeX error.' : compile.error.trim())],
                     classes: 'error-message',
                     attributes: {'data-testid': 'compile-error-message'},
+                    [Component.text(compile.error.trim().isEmpty ? 'Unknown LaTeX error.' : compile.error.trim())],
                   ),
-                  div([
+                  div(classes: 'error-actions', [
                     button(
-                      [const Icon('sparkles', size: 15), Component.text('Fix with AI')],
                       classes: 'btn btn-primary',
                       attributes: {'type': 'button', 'data-testid': 'fix-with-ai'},
                       onClick: _fixWithAi,
+                      [const Icon('sparkles', size: 15), Component.text('Fix with AI')],
                     ),
                     button(
-                      [const Icon('refresh', size: 14), Component.text('Retry')],
                       classes: 'btn btn-outline',
                       attributes: {'type': 'button', 'data-testid': 'retry-compile'},
                       onClick: () {
                         if (!_compiling.value) unawaited(_compile());
                       },
+                      [const Icon('refresh', size: 14), Component.text('Retry')],
                     ),
-                  ], classes: 'error-actions'),
+                  ]),
                   if (diagnosis != null)
                     div(
-                      [
-                        div([
-                          const Icon('info', size: 14),
-                          Component.text('How to fix it'),
-                        ], classes: 'diagnosis-title'),
-                        p(
-                          [Component.text(diagnosis.summary)],
-                          classes: 'diagnosis-summary',
-                          attributes: {'data-testid': 'compile-guidance-summary'},
-                        ),
-                        ul(
-                          [
-                            for (final step in diagnosis.steps) li([Component.text(step)]),
-                          ],
-                          classes: 'diagnosis-steps',
-                        ),
-                      ],
                       classes: 'compile-diagnosis',
                       attributes: {'data-testid': 'compile-guidance'},
+                      [
+                        div(classes: 'diagnosis-title', [
+                          const Icon('info', size: 14),
+                          Component.text('How to fix it'),
+                        ]),
+                        p(
+                          classes: 'diagnosis-summary',
+                          attributes: {'data-testid': 'compile-guidance-summary'},
+                          [Component.text(diagnosis.summary)],
+                        ),
+                        ul(classes: 'diagnosis-steps', [
+                          for (final step in diagnosis.steps) li([Component.text(step)]),
+                        ]),
+                      ],
                     ),
-                ], classes: 'error-card'),
-                div([
-                  div([
+                ]),
+                div(classes: 'log-card', [
+                  div(classes: 'log-head', [
                     const Icon('terminal', size: 14),
                     Component.text('Compile log'),
-                    div([], classes: 'topbar-spacer'),
-                    span([
+                    div(classes: 'topbar-spacer', []),
+                    span(classes: 'log-meta', [
                       Component.text(
                         compile.log.isEmpty ? 'No log output' : 'tail of ${compile.log.length} characters',
                       ),
-                    ], classes: 'log-meta'),
-                  ], classes: 'log-head'),
+                    ]),
+                  ]),
                   pre(
+                    classes: 'compile-log',
+                    attributes: {'data-testid': 'compile-log', 'tabindex': '0'},
                     [
                       Component.text(_logTail(compile.log)),
                     ],
-                    classes: 'compile-log',
-                    attributes: {'data-testid': 'compile-log', 'tabindex': '0'},
                   ),
-                ], classes: 'log-card'),
+                ]),
               ],
-              classes: 'preview-state preview-error',
-              attributes: {'data-testid': 'compile-error'},
             )
           else
-            Component.element(
-              tag: 'iframe',
+            iframe(
               id: 'pdf-preview',
               classes: 'pdf-frame',
-              attributes: {
-                'src': '${compile.pdfUrl}#zoom=100&view=FitH&navpanes=0',
-                'title': 'Compiled PDF preview',
-                'data-testid': 'pdf-preview',
-              },
+              src: '${compile.pdfUrl}#zoom=100&view=FitH&navpanes=0',
+              attributes: {'title': 'Compiled PDF preview', 'data-testid': 'pdf-preview'},
+              const [],
             ),
-        ], classes: 'preview-body'),
+        ]),
       ],
-      classes: 'preview-pane',
-      attributes: {'aria-label': 'Compiled PDF preview'},
     );
   }
 
@@ -2895,22 +2883,23 @@ class _EditorPageState extends SignalState<EditorPage> {
     final messages = activeThread?.messages ?? const <ChatMessage>[];
     final words = countProjectWords(project);
     return aside(
+      classes: 'ai-panel',
+      attributes: {'data-testid': 'ai-panel'},
       [
-        div([
-          div([
-            span([const Icon('sparkles', size: 16)], classes: 'ai-spark'),
+        div(classes: 'ai-head', [
+          div(classes: 'ai-title', [
+            span(classes: 'ai-spark', [const Icon('sparkles', size: 16)]),
             div([
               strong([Component.text('AI assistant')]),
               span(
-                [Component.text(configured ? settings.aiModel : 'Offline tools')],
                 classes: 'ai-mode',
                 attributes: {'data-testid': 'ai-mode'},
+                [Component.text(configured ? settings.aiModel : 'Offline tools')],
               ),
             ]),
-          ], classes: 'ai-title'),
-          div([], classes: 'topbar-spacer'),
+          ]),
+          div(classes: 'topbar-spacer', []),
           button(
-            [const Icon('plus', size: 16)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {
               'type': 'button',
@@ -2919,9 +2908,9 @@ class _EditorPageState extends SignalState<EditorPage> {
               'data-testid': 'ai-new-chat',
             },
             onClick: _newChat,
+            [const Icon('plus', size: 16)],
           ),
           button(
-            [const Icon('close', size: 16)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {
               'type': 'button',
@@ -2930,21 +2919,13 @@ class _EditorPageState extends SignalState<EditorPage> {
               'data-testid': 'ai-close',
             },
             onClick: () => _update(() => _aiOpen.value = false),
+            [const Icon('close', size: 16)],
           ),
-        ], classes: 'ai-head'),
+        ]),
         if (threads.isNotEmpty)
-          div([
+          div(classes: 'ai-thread-bar', [
             const Icon('message', size: 14),
             select(
-              [
-                option([Component.text('New chat')], value: '', selected: _activeThreadId.value == null),
-                for (final thread in threads)
-                  option(
-                    [Component.text(thread.title)],
-                    value: thread.id,
-                    selected: thread.id == _activeThreadId.value,
-                  ),
-              ],
               classes: 'ai-thread-select',
               id: 'ai-thread-select',
               attributes: {'aria-label': 'Chat thread', 'data-testid': 'ai-thread-select'},
@@ -2953,9 +2934,15 @@ class _EditorPageState extends SignalState<EditorPage> {
                 final value = values.first;
                 _selectThread(value.isEmpty ? null : value);
               },
+              [
+                option(value: '', selected: _activeThreadId.value == null, [Component.text('New chat')]),
+                for (final thread in threads)
+                  option(value: thread.id, selected: thread.id == _activeThreadId.value, [
+                    Component.text(thread.title),
+                  ]),
+              ],
             ),
             button(
-              [const Icon('trash', size: 14)],
               classes: 'icon-btn icon-btn-sm',
               attributes: {
                 'type': 'button',
@@ -2965,48 +2952,50 @@ class _EditorPageState extends SignalState<EditorPage> {
                 if (activeThread == null) 'disabled': 'disabled',
               },
               onClick: _deleteActiveThread,
+              [const Icon('trash', size: 14)],
             ),
-          ], classes: 'ai-thread-bar'),
-        div(
-          [
-            if (messages.isEmpty && !_aiBusy.value)
-              _aiOnboarding()
-            else ...[
-              for (final message in messages) _messageBubble(message, settings),
-              if (_aiBusy.value && _aiStreamingText.value.isEmpty)
-                div(
-                  [
-                    div([const Icon('sparkles', size: 14)], classes: 'msg-avatar'),
-                    div([
-                      span([
-                        span([], classes: 'typing-dot'),
-                        span([], classes: 'typing-dot'),
-                        span([], classes: 'typing-dot'),
-                      ], classes: 'typing-dots'),
-                      Component.text('Reading the whole project…'),
-                    ], classes: 'msg-bubble assistant thinking'),
-                  ],
-                  classes: 'msg-row assistant',
-                  attributes: {'data-testid': 'ai-thinking'},
-                )
-              else if (_aiBusy.value)
-                _aiStreamingBubble(settings),
-            ],
+          ]),
+        div(classes: 'ai-chat-scroll', id: 'ai-chat-scroll', [
+          if (messages.isEmpty && !_aiBusy.value)
+            _aiOnboarding()
+          else ...[
+            for (final message in messages) _messageBubble(message, settings),
+            if (_aiBusy.value && _aiStreamingText.value.isEmpty)
+              div(
+                classes: 'msg-row assistant',
+                attributes: {'data-testid': 'ai-thinking'},
+                [
+                  div(classes: 'msg-avatar', [const Icon('sparkles', size: 14)]),
+                  div(classes: 'msg-bubble assistant thinking', [
+                    span(classes: 'typing-dots', [
+                      span(classes: 'typing-dot', []),
+                      span(classes: 'typing-dot', []),
+                      span(classes: 'typing-dot', []),
+                    ]),
+                    Component.text('Reading the whole project…'),
+                  ]),
+                ],
+              )
+            else if (_aiBusy.value)
+              _aiStreamingBubble(settings),
           ],
-          classes: 'ai-chat-scroll',
-          id: 'ai-chat-scroll',
-        ),
-        div([
-          div([
+        ]),
+        div(classes: 'ai-composer', [
+          div(classes: 'ai-context-row', [
             div(
+              classes: 'ai-context',
+              attributes: {'data-testid': 'ai-context'},
               [
                 const Icon('layers', size: 13),
                 Component.text('Full project in context · ${project.files.length} files · $words words'),
               ],
-              classes: 'ai-context',
-              attributes: {'data-testid': 'ai-context'},
             ),
             label(
+              classes: 'ai-auto-toggle',
+              attributes: {
+                'title':
+                    'When on, AI edits are written straight into your live files as the response arrives. Every edit still has Undo in chat.',
+              },
               [
                 input<bool>(
                   type: InputType.checkbox,
@@ -3018,16 +3007,10 @@ class _EditorPageState extends SignalState<EditorPage> {
                 ),
                 span([Component.text('Auto-apply')]),
               ],
-              classes: 'ai-auto-toggle',
-              attributes: {
-                'title':
-                    'When on, AI edits are written straight into your live files as the response arrives. Every edit still has Undo in chat.',
-              },
             ),
-          ], classes: 'ai-context-row'),
-          div([
+          ]),
+          div(classes: 'ai-input-box', [
             textarea(
-              [],
               classes: 'ai-input',
               id: 'ai-input',
               rows: 2,
@@ -3037,12 +3020,12 @@ class _EditorPageState extends SignalState<EditorPage> {
               events: {
                 'keydown': (event) => _handleAiKeyDown(event as web.KeyboardEvent),
               },
+              [],
             ),
-            div([
-              span([Component.text('Enter to send · Shift+Enter for a new line')], classes: 'ai-input-hint'),
-              div([], classes: 'topbar-spacer'),
+            div(classes: 'ai-input-actions', [
+              span(classes: 'ai-input-hint', [Component.text('Enter to send · Shift+Enter for a new line')]),
+              div(classes: 'topbar-spacer', []),
               button(
-                [const Icon('send', size: 14), Component.text('Send')],
                 classes: 'btn btn-primary btn-sm ai-send',
                 attributes: {
                   'type': 'button',
@@ -3053,36 +3036,35 @@ class _EditorPageState extends SignalState<EditorPage> {
                 onClick: () {
                   unawaited(_sendPrompt(_aiInput.value));
                 },
+                [const Icon('send', size: 14), Component.text('Send')],
               ),
-            ], classes: 'ai-input-actions'),
-          ], classes: 'ai-input-box'),
+            ]),
+          ]),
           if (!configured)
             button(
+              classes: 'ai-connect',
+              attributes: {'type': 'button', 'data-testid': 'ai-connect'},
+              onClick: _controller.openSettings,
               [
                 const Icon('settings', size: 13),
                 Component.text('Connect OpenCode Go, ChatGPT, or Claude for free-form drafting'),
               ],
-              classes: 'ai-connect',
-              attributes: {'type': 'button', 'data-testid': 'ai-connect'},
-              onClick: _controller.openSettings,
             )
           else
-            div([
+            div(classes: 'ai-connect-note', [
               const Icon('lock', size: 12),
               Component.text('Using ${settings.provider.label} · ${settings.aiModel} · key stays on this device'),
-            ], classes: 'ai-connect-note'),
+            ]),
           div(
+            classes: 'ai-vault-note',
+            attributes: {'data-testid': 'chat-encryption-note'},
             [
               const Icon('shield', size: 11),
               Component.text('AI chats encrypted on this device (AES-256-GCM)'),
             ],
-            classes: 'ai-vault-note',
-            attributes: {'data-testid': 'chat-encryption-note'},
           ),
-        ], classes: 'ai-composer'),
+        ]),
       ],
-      classes: 'ai-panel',
-      attributes: {'data-testid': 'ai-panel'},
     );
   }
 
@@ -3097,30 +3079,30 @@ class _EditorPageState extends SignalState<EditorPage> {
       (title: 'Outline the document', desc: 'List every section with line numbers', prompt: 'Outline the document'),
       (title: 'Paper stats', desc: 'Words, reading time, sources, and notes', prompt: 'Show stats for this paper'),
     ];
-    return div([
-      div([const RefractMark(size: 34)], classes: 'ai-orb'),
+    return div(classes: 'ai-onboarding', [
+      div(classes: 'ai-orb', [const RefractMark(size: 34)]),
       h3([Component.text('Your co-author, with the whole paper in view.')]),
       p([
         Component.text(
           'Ask for a proofread, a compile fix, or a structural check. Every suggested change waits for your approval.',
         ),
       ]),
-      div([
+      div(classes: 'ai-suggestions', [
         for (var i = 0; i < suggestions.length; i++)
           button(
-            [
-              div([
-                Component.text(suggestions[i].title),
-                const Icon('arrowRight', size: 13),
-              ], classes: 'ai-suggestion-title'),
-              span([Component.text(suggestions[i].desc)], classes: 'ai-suggestion-desc'),
-            ],
             classes: 'ai-suggestion',
             attributes: {'type': 'button', 'data-testid': 'ai-suggestion-$i'},
             onClick: () => unawaited(_sendPrompt(suggestions[i].prompt)),
+            [
+              div(classes: 'ai-suggestion-title', [
+                Component.text(suggestions[i].title),
+                const Icon('arrowRight', size: 13),
+              ]),
+              span(classes: 'ai-suggestion-desc', [Component.text(suggestions[i].desc)]),
+            ],
           ),
-      ], classes: 'ai-suggestions'),
-    ], classes: 'ai-onboarding');
+      ]),
+    ]);
   }
 
   Component _aiStreamingBubble(AppSettings settings) {
@@ -3128,98 +3110,95 @@ class _EditorPageState extends SignalState<EditorPage> {
     final fallbackFrom = _aiStreamingFallbackFrom.value;
     final fallback = fallbackFrom.isNotEmpty && fallbackFrom != label;
     return div(
+      classes: 'msg-row assistant',
+      attributes: {'data-testid': 'ai-streaming'},
       [
-        div([const Icon('sparkles', size: 14)], classes: 'msg-avatar'),
-        div([
-          div([
+        div(classes: 'msg-avatar', [const Icon('sparkles', size: 14)]),
+        div(classes: 'msg-stack', [
+          div(classes: 'msg-meta', [
             Component.text(label),
             if (fallback)
               span(
-                [Component.text('FALLBACK')],
                 classes: 'mini-badge',
                 attributes: {'title': '$fallbackFrom was unavailable; $label is answering'},
+                [Component.text('FALLBACK')],
               ),
-          ], classes: 'msg-meta'),
-          div([
+          ]),
+          div(classes: 'msg-bubble assistant streaming', [
             Component.text(_aiStreamingText.value),
-            span([], classes: 'stream-caret', attributes: {'aria-hidden': 'true'}),
-          ], classes: 'msg-bubble assistant streaming'),
-        ], classes: 'msg-stack'),
+            span(classes: 'stream-caret', attributes: {'aria-hidden': 'true'}, []),
+          ]),
+        ]),
       ],
-      classes: 'msg-row assistant',
-      attributes: {'data-testid': 'ai-streaming'},
     );
   }
 
   Component _messageBubble(ChatMessage message, AppSettings settings) {
     if (message.isUser) {
       return div(
-        [
-          div([Component.text(message.text)], classes: 'msg-bubble user'),
-        ],
         classes: 'msg-row user',
         attributes: {'data-testid': 'chat-message-user'},
+        [
+          div(classes: 'msg-bubble user', [Component.text(message.text)]),
+        ],
       );
     }
     final label = message.isLocal ? 'Offline assistant' : (message.model.isNotEmpty ? message.model : settings.aiModel);
     final fallback = message.fallbackFrom.isNotEmpty && message.fallbackFrom != message.model;
     return div(
+      classes: 'msg-row assistant',
+      attributes: {'data-testid': 'chat-message-assistant'},
       [
-        div([
+        div(classes: 'msg-avatar ${message.isError ? 'error' : ''}', [
           Icon(message.isLocal ? 'shield' : 'sparkles', size: 14),
-        ], classes: 'msg-avatar ${message.isError ? 'error' : ''}'),
-        div([
-          div([
+        ]),
+        div(classes: 'msg-stack', [
+          div(classes: 'msg-meta', [
             Component.text(label),
-            if (message.isLocal) span([Component.text('NO KEY NEEDED')], classes: 'mini-badge'),
+            if (message.isLocal) span(classes: 'mini-badge', [Component.text('NO KEY NEEDED')]),
             if (fallback)
               span(
-                [Component.text('FALLBACK')],
                 classes: 'mini-badge',
                 attributes: {
                   'data-testid': 'chat-model-fallback',
                   'title': '${message.fallbackFrom} was unavailable; ${message.model} answered instead',
                 },
+                [Component.text('FALLBACK')],
               ),
-          ], classes: 'msg-meta'),
-          div([
+          ]),
+          div(classes: 'msg-bubble assistant ${message.isError ? 'error' : ''}', [
             if (message.isError) const Icon('alert', size: 15),
             Component.text(message.text),
-          ], classes: 'msg-bubble assistant ${message.isError ? 'error' : ''}'),
+          ]),
           if (message.isError)
-            div(
-              [
-                button(
-                  [const Icon('refresh', size: 12), Component.text('Retry')],
-                  classes: 'btn btn-outline btn-xs',
-                  attributes: {
-                    'type': 'button',
-                    'title': 'Try this prompt again',
-                    'aria-label': 'Retry AI request',
-                    'data-testid': 'ai-retry',
-                    if (_aiBusy.value) 'disabled': 'disabled',
-                  },
-                  onClick: _aiBusy.value ? null : () => unawaited(_retryAiMessage(message)),
-                ),
-                button(
-                  [const Icon('settings', size: 12), Component.text('Settings')],
-                  classes: 'btn btn-ghost btn-xs',
-                  attributes: {
-                    'type': 'button',
-                    'title': 'Open AI provider settings',
-                    'aria-label': 'Open AI provider settings',
-                    'data-testid': 'ai-error-settings',
-                  },
-                  onClick: _controller.openSettings,
-                ),
-              ],
-              classes: 'msg-retry',
-            ),
+            div(classes: 'msg-retry', [
+              button(
+                classes: 'btn btn-outline btn-xs',
+                attributes: {
+                  'type': 'button',
+                  'title': 'Try this prompt again',
+                  'aria-label': 'Retry AI request',
+                  'data-testid': 'ai-retry',
+                  if (_aiBusy.value) 'disabled': 'disabled',
+                },
+                onClick: _aiBusy.value ? null : () => unawaited(_retryAiMessage(message)),
+                [const Icon('refresh', size: 12), Component.text('Retry')],
+              ),
+              button(
+                classes: 'btn btn-ghost btn-xs',
+                attributes: {
+                  'type': 'button',
+                  'title': 'Open AI provider settings',
+                  'aria-label': 'Open AI provider settings',
+                  'data-testid': 'ai-error-settings',
+                },
+                onClick: _controller.openSettings,
+                [const Icon('settings', size: 12), Component.text('Settings')],
+              ),
+            ]),
           for (final proposal in message.proposals) _proposalCard(proposal),
-        ], classes: 'msg-stack'),
+        ]),
       ],
-      classes: 'msg-row assistant',
-      attributes: {'data-testid': 'chat-message-assistant'},
     );
   }
 
@@ -3230,53 +3209,53 @@ class _EditorPageState extends SignalState<EditorPage> {
     final before = proposal.search.isEmpty ? '(append to end of file)' : proposal.search;
     final after = proposal.replace.isEmpty ? '(remove this text)' : proposal.replace;
     return div(
-      [
-        div([
-          span([const Icon('file', size: 12), Component.text(proposal.path)], classes: 'proposal-file'),
-          span([
-            Component.text(applied ? 'Applied' : (dismissed ? 'Dismissed' : 'Proposed')),
-          ], classes: 'badge ${applied ? 'badge-green' : (dismissed ? 'badge-neutral' : 'badge-violet')}'),
-        ], classes: 'proposal-head'),
-        div([Component.text(proposal.summary)], classes: 'proposal-summary'),
-        div([
-          pre([Component.text(_clipDiff(before))], classes: 'diff diff-before', attributes: {'aria-label': 'Before'}),
-          pre([Component.text(_clipDiff(after))], classes: 'diff diff-after', attributes: {'aria-label': 'After'}),
-        ], classes: 'proposal-diff'),
-        if (pending)
-          div([
-            button(
-              [Component.text('Dismiss')],
-              classes: 'btn btn-ghost btn-xs',
-              attributes: {'type': 'button', 'data-testid': 'proposal-dismiss'},
-              onClick: () => _dismissProposal(proposal.id),
-            ),
-            button(
-              [const Icon('check', size: 12), Component.text('Apply')],
-              classes: 'btn btn-primary btn-xs',
-              attributes: {'type': 'button', 'data-testid': 'proposal-apply'},
-              onClick: () => _applyProposal(proposal.id),
-            ),
-          ], classes: 'proposal-actions')
-        else if (applied)
-          div([
-            span([
-              const Icon('circleCheck', size: 13),
-              Component.text('In your project'),
-            ], classes: 'proposal-applied-note'),
-            button(
-              [const Icon('undo', size: 12), Component.text('Undo')],
-              classes: 'btn btn-outline btn-xs',
-              attributes: {'type': 'button', 'data-testid': 'proposal-undo'},
-              onClick: () => _undoProposal(proposal.id),
-            ),
-          ], classes: 'proposal-actions'),
-      ],
       classes: 'proposal-card status-${proposal.status.wire}',
       attributes: {
         'data-testid': 'proposal-card',
         'data-proposal-id': proposal.id,
         'data-status': proposal.status.wire,
       },
+      [
+        div(classes: 'proposal-head', [
+          span(classes: 'proposal-file', [const Icon('file', size: 12), Component.text(proposal.path)]),
+          span(classes: 'badge ${applied ? 'badge-green' : (dismissed ? 'badge-neutral' : 'badge-violet')}', [
+            Component.text(applied ? 'Applied' : (dismissed ? 'Dismissed' : 'Proposed')),
+          ]),
+        ]),
+        div(classes: 'proposal-summary', [Component.text(proposal.summary)]),
+        div(classes: 'proposal-diff', [
+          pre(classes: 'diff diff-before', attributes: {'aria-label': 'Before'}, [Component.text(_clipDiff(before))]),
+          pre(classes: 'diff diff-after', attributes: {'aria-label': 'After'}, [Component.text(_clipDiff(after))]),
+        ]),
+        if (pending)
+          div(classes: 'proposal-actions', [
+            button(
+              classes: 'btn btn-ghost btn-xs',
+              attributes: {'type': 'button', 'data-testid': 'proposal-dismiss'},
+              onClick: () => _dismissProposal(proposal.id),
+              [Component.text('Dismiss')],
+            ),
+            button(
+              classes: 'btn btn-primary btn-xs',
+              attributes: {'type': 'button', 'data-testid': 'proposal-apply'},
+              onClick: () => _applyProposal(proposal.id),
+              [const Icon('check', size: 12), Component.text('Apply')],
+            ),
+          ])
+        else if (applied)
+          div(classes: 'proposal-actions', [
+            span(classes: 'proposal-applied-note', [
+              const Icon('circleCheck', size: 13),
+              Component.text('In your project'),
+            ]),
+            button(
+              classes: 'btn btn-outline btn-xs',
+              attributes: {'type': 'button', 'data-testid': 'proposal-undo'},
+              onClick: () => _undoProposal(proposal.id),
+              [const Icon('undo', size: 12), Component.text('Undo')],
+            ),
+          ]),
+      ],
     );
   }
 
@@ -3345,34 +3324,34 @@ class _EditorPageState extends SignalState<EditorPage> {
           children: [
             if (_modalError.value.isNotEmpty)
               div(
+                classes: 'inline-error',
+                attributes: {'role': 'alert', 'data-testid': 'modal-error'},
                 [
                   const Icon('alert', size: 16),
                   Component.text(_modalError.value),
                 ],
-                classes: 'inline-error',
-                attributes: {'role': 'alert', 'data-testid': 'modal-error'},
               ),
-            p([
+            p(classes: 'modal-copy', [
               Component.text(
                 '"$target" will be removed from this project'
                 '${isMain ? '. The main file will move to the next available .tex file' : ''}'
                 '. Review notes attached to it are removed too. This cannot be undone.',
               ),
-            ], classes: 'modal-copy'),
-            div([
+            ]),
+            div(classes: 'modal-actions', [
               button(
-                [Component.text('Cancel')],
                 classes: 'btn btn-outline',
                 attributes: {'type': 'button', 'data-testid': 'delete-file-cancel'},
                 onClick: _closeModal,
+                [Component.text('Cancel')],
               ),
               button(
-                [const Icon('trash', size: 15), Component.text('Delete file')],
                 classes: 'btn btn-danger',
                 attributes: {'type': 'button', 'data-testid': 'delete-file-confirm'},
                 onClick: _submitDeleteFile,
+                [const Icon('trash', size: 15), Component.text('Delete file')],
               ),
-            ], classes: 'modal-actions'),
+            ]),
           ],
         );
       case 'history':
@@ -3407,15 +3386,15 @@ class _EditorPageState extends SignalState<EditorPage> {
       children: [
         if (_modalError.value.isNotEmpty)
           div(
+            classes: 'inline-error',
+            attributes: {'role': 'alert', 'data-testid': 'modal-error'},
             [
               const Icon('alert', size: 16),
               Component.text(_modalError.value),
             ],
-            classes: 'inline-error',
-            attributes: {'role': 'alert', 'data-testid': 'modal-error'},
           ),
-        label([
-          span([Component.text(fieldLabel)], classes: 'field-label'),
+        label(classes: 'field', [
+          span(classes: 'field-label', [Component.text(fieldLabel)]),
           input<String>(
             classes: 'input',
             type: InputType.text,
@@ -3442,22 +3421,22 @@ class _EditorPageState extends SignalState<EditorPage> {
               },
             },
           ),
-          if (hint.isNotEmpty) span([Component.text(hint)], classes: 'field-hint'),
-        ], classes: 'field'),
-        div([
+          if (hint.isNotEmpty) span(classes: 'field-hint', [Component.text(hint)]),
+        ]),
+        div(classes: 'modal-actions', [
           button(
-            [Component.text('Cancel')],
             classes: 'btn btn-ghost',
             attributes: {'type': 'button', 'data-testid': 'modal-cancel'},
             onClick: _closeModal,
+            [Component.text('Cancel')],
           ),
           button(
-            [Component.text(submitLabel)],
             classes: 'btn btn-primary',
             attributes: {'type': 'button', 'data-testid': submitTestId},
             onClick: onSubmit,
+            [Component.text(submitLabel)],
           ),
-        ], classes: 'modal-actions'),
+        ]),
       ],
     );
   }
@@ -3471,42 +3450,43 @@ class _EditorPageState extends SignalState<EditorPage> {
       size: 'md',
       testId: 'history-modal',
       children: [
-        div([
+        div(classes: 'history-top', [
           button(
-            [const Icon('history', size: 14), Component.text('Save snapshot now')],
             classes: 'btn btn-primary btn-sm',
             attributes: {'type': 'button', 'data-testid': 'history-snapshot'},
             onClick: () => _createSnapshot(),
+            [const Icon('history', size: 14), Component.text('Save snapshot now')],
           ),
-          span([Component.text('Shortcut: Ctrl/⌘ + S')], classes: 'kbd-hint'),
-        ], classes: 'history-top'),
+          span(classes: 'kbd-hint', [Component.text('Shortcut: Ctrl/⌘ + S')]),
+        ]),
         if (versions.isEmpty)
-          div([
+          div(classes: 'panel-empty', [
             const Icon('history', size: 24),
             Component.text('No snapshots yet. Save one before a big revision so you can always come back.'),
-          ], classes: 'panel-empty')
+          ])
         else
-          div([
+          div(classes: 'version-list', [
             for (final version in versions)
               div(
+                classes: 'version-row',
+                attributes: {'data-testid': 'version-row', 'data-version-id': version.id},
                 [
-                  span([const Icon('history', size: 16)], classes: 'version-icon'),
-                  div([
-                    div([Component.text(version.label)], classes: 'version-label'),
-                    div([
+                  span(classes: 'version-icon', [const Icon('history', size: 16)]),
+                  div(classes: 'version-info', [
+                    div(classes: 'version-label', [Component.text(version.label)]),
+                    div(classes: 'version-meta', [
                       Component.text(
                         '${formatDateTime(version.createdAt)} · ${version.files.length} files · main ${version.mainFile}',
                       ),
-                    ], classes: 'version-meta'),
-                  ], classes: 'version-info'),
+                    ]),
+                  ]),
                   button(
-                    [const Icon('undo', size: 12), Component.text('Restore')],
                     classes: 'btn btn-ink btn-xs',
                     attributes: {'type': 'button', 'data-testid': 'version-restore'},
                     onClick: () => _restoreVersion(version),
+                    [const Icon('undo', size: 12), Component.text('Restore')],
                   ),
                   button(
-                    [const Icon('trash', size: 14)],
                     classes: 'icon-btn icon-btn-sm icon-btn-danger',
                     attributes: {
                       'type': 'button',
@@ -3515,12 +3495,11 @@ class _EditorPageState extends SignalState<EditorPage> {
                       'data-testid': 'version-delete',
                     },
                     onClick: () => _deleteVersion(version.id),
+                    [const Icon('trash', size: 14)],
                   ),
                 ],
-                classes: 'version-row',
-                attributes: {'data-testid': 'version-row', 'data-version-id': version.id},
               ),
-          ], classes: 'version-list'),
+          ]),
       ],
     );
   }
@@ -3534,14 +3513,14 @@ class _EditorPageState extends SignalState<EditorPage> {
       size: 'md',
       testId: 'share-modal',
       children: [
-        div([
-          h3([Component.text('Read-only snapshot link')], classes: 'settings-heading'),
-          p([
+        div(classes: 'share-block', [
+          h3(classes: 'settings-heading', [Component.text('Read-only snapshot link')]),
+          p(classes: 'settings-copy', [
             Component.text(
               'The whole project is compressed into the link. Anyone who opens it can preview your files and import an editable copy — no account needed.',
             ),
-          ], classes: 'settings-copy'),
-          div([
+          ]),
+          div(classes: 'share-link-row', [
             input(
               classes: 'input share-link-input',
               type: InputType.text,
@@ -3555,25 +3534,25 @@ class _EditorPageState extends SignalState<EditorPage> {
               },
               events: {
                 'click': (event) {
-                  final target = event.target;
-                  if (target is web.HTMLInputElement) target.select();
+                  asInputTarget(event.target)?.select();
                 },
                 'focus': (event) {
-                  final target = event.target;
-                  if (target is web.HTMLInputElement) target.select();
+                  asInputTarget(event.target)?.select();
                 },
               },
             ),
             button(
-              [const Icon('copy', size: 15), Component.text('Copy link')],
               classes: 'btn btn-primary',
               attributes: {'type': 'button', 'data-testid': 'share-copy-link'},
               onClick: () {
                 unawaited(_copyShareLink());
               },
+              [const Icon('copy', size: 15), Component.text('Copy link')],
             ),
-          ], classes: 'share-link-row'),
+          ]),
           p(
+            classes: 'field-hint ${tooLong ? 'field-hint-warn' : ''}',
+            attributes: {'data-testid': 'share-length'},
             [
               Component.text(
                 tooLong
@@ -3581,25 +3560,23 @@ class _EditorPageState extends SignalState<EditorPage> {
                     : '${_shareLinkLength.value} characters · only share with people you trust; links contain your source.',
               ),
             ],
-            classes: 'field-hint ${tooLong ? 'field-hint-warn' : ''}',
-            attributes: {'data-testid': 'share-length'},
           ),
-        ], classes: 'share-block'),
-        div([
+        ]),
+        div(classes: 'callout callout-violet', [
           const Icon('users', size: 16),
           Component.text(
             'Live co-editing works across tabs in this browser: open this project in another tab on this device and edits, comments, and presence sync automatically. Cross-device real-time sync is not part of the static build.',
           ),
-        ], classes: 'callout callout-violet'),
-        div([
+        ]),
+        div(classes: 'share-tab-row', [
           button(
-            [const Icon('external', size: 14), Component.text('Open project in another tab')],
             classes: 'btn btn-outline btn-sm',
             attributes: {'type': 'button', 'data-testid': 'share-open-tab'},
             onClick: () => openExternal('${_baseUrl()}#/project/${project.id}'),
+            [const Icon('external', size: 14), Component.text('Open project in another tab')],
           ),
-          span([Component.text('Tip: sign in nowhere. Everything stays in this browser.')], classes: 'kbd-hint'),
-        ], classes: 'share-tab-row'),
+          span(classes: 'kbd-hint', [Component.text('Tip: sign in nowhere. Everything stays in this browser.')]),
+        ]),
       ],
     );
   }
@@ -3614,13 +3591,12 @@ class _EditorPageState extends SignalState<EditorPage> {
       testId: 'citation-modal',
       children: [
         if (entries.isEmpty)
-          div([
+          div(classes: 'panel-empty', [
             const Icon('book', size: 24),
             Component.text(
               'Add sources from the Sources tab — search OpenAlex or edit a .bib file — then come back to cite them.',
             ),
             button(
-              [const Icon('book', size: 14), Component.text('Open Sources')],
               classes: 'btn btn-primary btn-sm',
               attributes: {'type': 'button', 'data-testid': 'citation-open-sources'},
               onClick: () {
@@ -3630,29 +3606,30 @@ class _EditorPageState extends SignalState<EditorPage> {
                   _sidebarTab.value = 2;
                 });
               },
+              [const Icon('book', size: 14), Component.text('Open Sources')],
             ),
-          ], classes: 'panel-empty')
+          ])
         else
-          div([
+          div(classes: 'citation-list', [
             for (final entry in entries)
               button(
-                [
-                  span([Component.text(entry.key)], classes: 'bib-key'),
-                  span([
-                    Component.text(entry.displayTitle.isEmpty ? entry.key : entry.displayTitle),
-                  ], classes: 'citation-title'),
-                  span([
-                    Component.text('${entry.displayAuthors}${entry.year.isEmpty ? '' : ' · ${entry.year}'}'),
-                  ], classes: 'bib-meta'),
-                ],
                 classes: 'citation-option',
                 attributes: {'type': 'button', 'data-testid': 'citation-option-${entry.key}', 'data-key': entry.key},
                 onClick: () {
                   _closeModal();
                   _insertTemplateText('\\cite{${entry.key}}');
                 },
+                [
+                  span(classes: 'bib-key', [Component.text(entry.key)]),
+                  span(classes: 'citation-title', [
+                    Component.text(entry.displayTitle.isEmpty ? entry.key : entry.displayTitle),
+                  ]),
+                  span(classes: 'bib-meta', [
+                    Component.text('${entry.displayAuthors}${entry.year.isEmpty ? '' : ' · ${entry.year}'}'),
+                  ]),
+                ],
               ),
-          ], classes: 'citation-list'),
+          ]),
       ],
     );
   }

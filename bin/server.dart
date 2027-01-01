@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:dox_core/dox_core.dart';
 import 'package:refract/server/opencode_proxy.dart';
 import 'package:refract/server/static_site.dart';
+import 'package:refract/domain/version.dart';
 
 /// Directory holding the built Jaspr client.
 ///
@@ -36,7 +37,7 @@ class RefractRouter extends Router {
     Route.get('/index.html', (DoxRequest req) => _index());
     Route.get('/healthz', (DoxRequest req) {
       return DoxResponse(
-        jsonEncode({'ok': true, 'service': 'refract'}),
+        jsonEncode({'ok': true, 'service': 'refract', 'version': kAppVersion}),
       ).header('content-type', 'application/json; charset=utf-8').header('cache-control', 'no-store');
     });
     Route.post('/api/ai/opencode-go', _proxy);

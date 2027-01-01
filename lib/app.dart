@@ -5,6 +5,7 @@ import 'package:jaspr/jaspr.dart';
 
 import 'components/brand.dart';
 import 'components/icon.dart';
+import 'components/version_badge.dart';
 import 'components/settings_modal.dart';
 import 'pages/editor_page.dart';
 import 'pages/landing_page.dart';
@@ -50,6 +51,7 @@ class _AppState extends SignalState<App> {
       return div(classes: 'app-boot', [
         const RefractMark(size: 44),
         p([Component.text('Unlocking your encrypted workspace…')]),
+        const VersionBadge(),
       ]);
     }
     final route = controller.route.value;

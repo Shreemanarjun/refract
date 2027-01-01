@@ -92,10 +92,12 @@ ImportedProjectData importProjectZip({required String archiveName, required List
     final size = entry.size;
     if (size > maxFileBytes) throw FormatException('$name is larger than 3 MB.');
     totalBytes += size;
-    if (totalBytes > maxProjectBytes)
+    if (totalBytes > maxProjectBytes) {
       throw const FormatException('This project is larger than 4 MB. Split it before importing.');
-    if (files.length >= maxProjectFiles)
+    }
+    if (files.length >= maxProjectFiles) {
       throw const FormatException('This project has more than $maxProjectFiles files.');
+    }
     Uint8List content;
     try {
       content = entry.readBytes() ?? Uint8List(0);

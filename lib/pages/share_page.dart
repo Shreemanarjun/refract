@@ -85,15 +85,14 @@ class _SharePageState extends SignalState<SharePage> {
     final settings = controller.settings.value;
     final snapshot = _snapshot;
     return div(classes: 'share-page', [
-      header([
-        div([
+      header(classes: 'share-topbar', [
+        div(classes: 'topbar-inner', [
           Brand(onClick: controller.openLanding),
-          span([const Icon('chevronRight', size: 14)], classes: 'crumb-sep'),
-          span([Component.text('Shared snapshot')], classes: 'crumb-current'),
-          div([], classes: 'topbar-spacer'),
+          span(classes: 'crumb-sep', [const Icon('chevronRight', size: 14)]),
+          span(classes: 'crumb-current', [Component.text('Shared snapshot')]),
+          div(classes: 'topbar-spacer', []),
           const VersionBadge(),
           button(
-            [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
             classes: 'icon-btn',
             attributes: {
               'type': 'button',
@@ -101,44 +100,45 @@ class _SharePageState extends SignalState<SharePage> {
               'data-testid': 'theme-toggle',
             },
             onClick: _toggleTheme,
+            [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
           ),
           button(
-            [Component.text('Open workspace')],
             classes: 'btn btn-outline btn-sm',
             attributes: {'type': 'button', 'data-testid': 'share-open-workspace'},
             onClick: controller.openProjects,
+            [Component.text('Open workspace')],
           ),
-        ], classes: 'topbar-inner'),
-      ], classes: 'share-topbar'),
+        ]),
+      ]),
       mainEl([
         if (_error != null)
           div(
+            classes: 'share-error',
+            attributes: {'data-testid': 'share-error'},
             [
-              div([const Icon('alert', size: 26)], classes: 'share-error-icon'),
+              div(classes: 'share-error-icon', [const Icon('alert', size: 26)]),
               h1([Component.text('This share link is not readable')]),
               p([Component.text(_error!)]),
-              p([
+              p(classes: 'muted', [
                 Component.text(
                   'Snapshot links carry the whole project inside the URL. If it was split across lines or shortened by a chat app, ask the author to copy it again or send an exported .zip.',
                 ),
-              ], classes: 'muted'),
-              div([
+              ]),
+              div(classes: 'share-error-actions', [
                 button(
-                  [const Icon('arrowLeft', size: 15), Component.text('Back to home')],
                   classes: 'btn btn-primary',
                   attributes: {'type': 'button', 'data-testid': 'share-error-home'},
                   onClick: controller.openLanding,
+                  [const Icon('arrowLeft', size: 15), Component.text('Back to home')],
                 ),
                 button(
-                  [Component.text('Open workspace')],
                   classes: 'btn btn-outline',
                   attributes: {'type': 'button', 'data-testid': 'share-error-workspace'},
                   onClick: controller.openProjects,
+                  [Component.text('Open workspace')],
                 ),
-              ], classes: 'share-error-actions'),
+              ]),
             ],
-            classes: 'share-error',
-            attributes: {'data-testid': 'share-error'},
           )
         else if (snapshot != null)
           _buildSnapshot(snapshot),
@@ -151,80 +151,80 @@ class _SharePageState extends SignalState<SharePage> {
     final selected = snapshot.files[_selectedFile.value] ?? files.first;
     final words = _wordCount(snapshot);
     return div([
-      div([
+      div(classes: 'share-hero', [
         div([
-          div([const Icon('share', size: 14), Component.text('Read-only snapshot')], classes: 'eyebrow'),
-          h1([Component.text(snapshot.name)], classes: 'display-title'),
-          p([
+          div(classes: 'eyebrow', [const Icon('share', size: 14), Component.text('Read-only snapshot')]),
+          h1(classes: 'display-title', [Component.text(snapshot.name)]),
+          p(classes: 'hero-sub', [
             Component.text(
               '${files.length} ${files.length == 1 ? 'file' : 'files'} · $words words · main file ${snapshot.mainFile} · shared with Refract',
             ),
-          ], classes: 'hero-sub'),
+          ]),
         ]),
-        div([
+        div(classes: 'share-hero-actions', [
           button(
-            [const Icon('download', size: 16), Component.text('Import a copy')],
             classes: 'btn btn-primary',
             attributes: {'type': 'button', 'data-testid': 'share-import'},
             onClick: _import,
+            [const Icon('download', size: 16), Component.text('Import a copy')],
           ),
-        ], classes: 'share-hero-actions'),
-      ], classes: 'share-hero'),
-      div([
+        ]),
+      ]),
+      div(classes: 'callout callout-violet share-note', [
         const Icon('info', size: 16),
         Component.text(
           'This page is a read-only preview. Import a copy to edit the files, compile the PDF, and chat with the assistant in your own workspace.',
         ),
-      ], classes: 'callout callout-violet share-note'),
-      div([
-        aside([
-          div([Component.text('Files')], classes: 'share-files-head'),
+      ]),
+      div(classes: 'share-preview', [
+        aside(classes: 'share-files', [
+          div(classes: 'share-files-head', [Component.text('Files')]),
           for (final file in files)
             button(
-              [
-                Icon(file.isBinary ? 'image' : (file.path.isBibFile ? 'book' : 'file'), size: 15),
-                span([Component.text(file.path)], classes: 'share-file-name'),
-                if (file.path == snapshot.mainFile) span([Component.text('MAIN')], classes: 'mini-badge'),
-              ],
               classes: 'share-file ${file.path == selected.path ? 'active' : ''}',
               attributes: {'type': 'button', 'data-testid': 'share-file-${file.path}'},
               onClick: () {
                 _selectedFile.value = file.path;
               },
+              [
+                Icon(file.isBinary ? 'image' : (file.path.isBibFile ? 'book' : 'file'), size: 15),
+                span(classes: 'share-file-name', [Component.text(file.path)]),
+                if (file.path == snapshot.mainFile) span(classes: 'mini-badge', [Component.text('MAIN')]),
+              ],
             ),
-        ], classes: 'share-files'),
-        section([
-          div([
+        ]),
+        section(classes: 'share-code', [
+          div(classes: 'share-code-head', [
             const Icon('code', size: 15),
             span([Component.text(selected.path)]),
-            div([], classes: 'topbar-spacer'),
-            span([Component.text('READ ONLY')], classes: 'mini-badge'),
-          ], classes: 'share-code-head'),
+            div(classes: 'topbar-spacer', []),
+            span(classes: 'mini-badge', [Component.text('READ ONLY')]),
+          ]),
           if (selected.isBinary && selected.path.extension == 'png')
-            div([
+            div(classes: 'share-binary', [
               img(src: 'data:image/png;base64,${selected.content}', alt: 'Binary asset ${selected.path}'),
               p([Component.text('${selected.path} · image asset')]),
-            ], classes: 'share-binary')
+            ])
           else if (selected.isBinary)
-            div([
+            div(classes: 'share-binary', [
               const Icon('image', size: 32),
               p([
                 Component.text(
                   '${selected.path} · binary asset (${formatBytes(base64Decode(selected.content).length)})',
                 ),
               ]),
-            ], classes: 'share-binary')
+            ])
           else
             pre(
-              [
-                for (final token in highlightLatex(selected.content))
-                  span([Component.text(token.text)], classes: highlightClassFor(token.type)),
-              ],
               classes: 'readonly-code',
               attributes: {'data-testid': 'share-code-preview', 'tabindex': '0'},
+              [
+                for (final token in highlightLatex(selected.content))
+                  span(classes: highlightClassFor(token.type), [Component.text(token.text)]),
+              ],
             ),
-        ], classes: 'share-code'),
-      ], classes: 'share-preview'),
+        ]),
+      ]),
     ]);
   }
 }

@@ -27,9 +27,24 @@ void setLocationHash(String hash) {
   if (web.window.location.hash != hash) web.window.location.hash = hash;
 }
 
+web.HTMLElement? asHtmlElement(web.Element? element) =>
+    element != null && element.isA<web.HTMLElement>() ? element as web.HTMLElement : null;
+
+web.HTMLInputElement? asInputElement(web.Element? element) =>
+    element != null && element.isA<web.HTMLInputElement>() ? element as web.HTMLInputElement : null;
+
+web.HTMLTextAreaElement? asTextAreaElement(web.Element? element) =>
+    element != null && element.isA<web.HTMLTextAreaElement>() ? element as web.HTMLTextAreaElement : null;
+
+web.HTMLSelectElement? asSelectElement(web.Element? element) =>
+    element != null && element.isA<web.HTMLSelectElement>() ? element as web.HTMLSelectElement : null;
+
+web.HTMLInputElement? asInputTarget(web.EventTarget? target) =>
+    target != null && target.isA<web.HTMLInputElement>() ? target as web.HTMLInputElement : null;
+
 void applyDocumentTheme(String theme) {
-  final root = web.document.documentElement;
-  if (root is web.HTMLElement) {
+  final root = asHtmlElement(web.document.documentElement);
+  if (root != null) {
     root.setAttribute('data-theme', theme);
     root.style.setProperty('color-scheme', theme == 'dark' ? 'dark' : 'light');
   }
@@ -96,21 +111,27 @@ web.HTMLInputElement? inputElementById(String id) => web.document.getElementById
 web.HTMLTextAreaElement? textAreaById(String id) => web.document.getElementById(id) as web.HTMLTextAreaElement?;
 
 void focusElementById(String id) {
-  final element = web.document.getElementById(id);
-  if (element is web.HTMLElement) element.focus();
+  final element = asHtmlElement(web.document.getElementById(id));
+  element?.focus();
 }
 
 void setInputValue(String id, String value) {
   final element = web.document.getElementById(id);
-  if (element is web.HTMLInputElement) element.value = value;
-  if (element is web.HTMLTextAreaElement) element.value = value;
+  final input = asInputElement(element);
+  if (input != null) {
+    input.value = value;
+    return;
+  }
+  final area = asTextAreaElement(element);
+  if (area != null) area.value = value;
 }
 
 String? inputValue(String id) {
   final element = web.document.getElementById(id);
-  if (element is web.HTMLInputElement) return element.value;
-  if (element is web.HTMLTextAreaElement) return element.value;
-  return null;
+  final input = asInputElement(element);
+  if (input != null) return input.value;
+  final area = asTextAreaElement(element);
+  return area?.value;
 }
 
 void openExternal(String url) {
@@ -128,11 +149,11 @@ void scrollToId(String id) {
 void preventEventDefault(web.Event event) => event.preventDefault();
 
 void setElementScrollTop(String id, double top) {
-  final element = web.document.getElementById(id);
-  if (element is web.HTMLElement) element.scrollTop = top;
+  final element = asHtmlElement(web.document.getElementById(id));
+  if (element != null) element.scrollTop = top;
 }
 
 void setElementScrollLeft(String id, double left) {
-  final element = web.document.getElementById(id);
-  if (element is web.HTMLElement) element.scrollLeft = left;
+  final element = asHtmlElement(web.document.getElementById(id));
+  if (element != null) element.scrollLeft = left;
 }

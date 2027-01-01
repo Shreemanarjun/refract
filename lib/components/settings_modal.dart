@@ -11,6 +11,7 @@ import '../services/browser_service.dart';
 import '../state/app_controller.dart';
 import '../state/signal_state.dart';
 import 'icon.dart';
+import 'version_badge.dart';
 import 'modal_shell.dart';
 
 class SettingsModal extends StatefulComponent {
@@ -195,18 +196,18 @@ class _SettingsModalState extends SignalState<SettingsModal> {
       children: [
         if (error != null)
           div(
+            classes: 'inline-error',
+            attributes: {'role': 'alert', 'data-testid': 'settings-error'},
             [
               const Icon('alert', size: 16),
               Component.text(error),
             ],
-            classes: 'inline-error',
-            attributes: {'role': 'alert', 'data-testid': 'settings-error'},
           ),
-        section([
-          h3([Component.text('Profile & appearance')], classes: 'settings-heading'),
-          div([
-            label([
-              span([Component.text('Author name')], classes: 'field-label'),
+        section(classes: 'settings-section', [
+          h3(classes: 'settings-heading', [Component.text('Profile & appearance')]),
+          div(classes: 'form-grid two', [
+            label(classes: 'field', [
+              span(classes: 'field-label', [Component.text('Author name')]),
               input<String>(
                 classes: 'input',
                 type: InputType.text,
@@ -219,13 +220,12 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                 },
                 onInput: (value) => _author.value = value,
               ),
-              span([Component.text('Used on review comments and presence avatars.')], classes: 'field-hint'),
-            ], classes: 'field'),
-            div([
-              span([Component.text('Appearance')], classes: 'field-label'),
-              div([
+              span(classes: 'field-hint', [Component.text('Used on review comments and presence avatars.')]),
+            ]),
+            div(classes: 'field', [
+              span(classes: 'field-label', [Component.text('Appearance')]),
+              div(classes: 'segmented', [
                 button(
-                  [const Icon('sun', size: 15), Component.text('Light')],
                   classes: 'segment ${theme == 'light' ? 'active' : ''}',
                   attributes: {
                     'type': 'button',
@@ -233,9 +233,9 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                     'aria-pressed': '${theme == 'light'}',
                   },
                   onClick: () => _theme.value = 'light',
+                  [const Icon('sun', size: 15), Component.text('Light')],
                 ),
                 button(
-                  [const Icon('moon', size: 15), Component.text('Dark')],
                   classes: 'segment ${theme == 'dark' ? 'active' : ''}',
                   attributes: {
                     'type': 'button',
@@ -243,67 +243,66 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                     'aria-pressed': '${theme == 'dark'}',
                   },
                   onClick: () => _theme.value = 'dark',
+                  [const Icon('moon', size: 15), Component.text('Dark')],
                 ),
-              ], classes: 'segmented'),
-            ], classes: 'field'),
-          ], classes: 'form-grid two'),
-          label([
-            span([Component.text('LaTeX engine')], classes: 'field-label'),
+              ]),
+            ]),
+          ]),
+          label(classes: 'field', [
+            span(classes: 'field-label', [Component.text('LaTeX engine')]),
             select(
-              [
-                option(
-                  [Component.text('Auto — pdfLaTeX, with a compatibility shim for XeLaTeX-only documents')],
-                  value: 'auto',
-                  selected: engine == 'auto',
-                ),
-                option([Component.text('pdfLaTeX')], value: 'pdflatex', selected: engine == 'pdflatex'),
-                option([Component.text('XeLaTeX')], value: 'xelatex', selected: engine == 'xelatex'),
-              ],
               classes: 'input select-input',
               id: 'settings-engine',
               attributes: {'data-testid': 'settings-engine'},
               onChange: (values) {
                 if (values.isNotEmpty) _engine.value = values.first;
               },
+              [
+                option(value: 'auto', selected: engine == 'auto', [
+                  Component.text('Auto — pdfLaTeX, with a compatibility shim for XeLaTeX-only documents'),
+                ]),
+                option(value: 'pdflatex', selected: engine == 'pdflatex', [Component.text('pdfLaTeX')]),
+                option(value: 'xelatex', selected: engine == 'xelatex', [Component.text('XeLaTeX')]),
+              ],
             ),
-            span([
+            span(classes: 'field-hint', [
               Component.text(
                 'pdfLaTeX compiles almost any LaTeX. XeLaTeX-only documents (fontspec, unicode-math, Unicode symbols) are adapted automatically; if XeLaTeX is picked explicitly and cannot start, Refract falls back to pdfLaTeX.',
               ),
-            ], classes: 'field-hint'),
-          ], classes: 'field'),
-        ], classes: 'settings-section'),
-        section([
-          div([
-            h3([Component.text('AI assistant')], classes: 'settings-heading'),
+            ]),
+          ]),
+        ]),
+        section(classes: 'settings-section', [
+          div(classes: 'settings-heading-row', [
+            h3(classes: 'settings-heading', [Component.text('AI assistant')]),
             span(
+              classes: 'badge ${configured ? 'badge-violet' : 'badge-neutral'}',
+              attributes: {'data-testid': 'settings-ai-status'},
               [
                 Component.text(configured ? '${preset.label} configured' : 'Offline assistant only'),
               ],
-              classes: 'badge ${configured ? 'badge-violet' : 'badge-neutral'}',
-              attributes: {'data-testid': 'settings-ai-status'},
             ),
-          ], classes: 'settings-heading-row'),
-          p([
+          ]),
+          p(classes: 'settings-copy', [
             Component.text(
               'Bring a key from OpenCode Go, ChatGPT (OpenAI API), or Claude (Anthropic API). Without a key, the built-in assistant still proofreads, outlines, reports stats, and fixes common compile errors locally. With a key, free-form requests use your model with the full project in context.',
             ),
-          ], classes: 'settings-copy'),
+          ]),
           div(
+            classes: 'provider-grid',
+            attributes: {'role': 'radiogroup', 'aria-label': 'AI provider'},
             [
               for (final provider in aiProviders) _providerCard(provider),
             ],
-            classes: 'provider-grid',
-            attributes: {'role': 'radiogroup', 'aria-label': 'AI provider'},
           ),
           p(
-            [Component.text(preset.description)],
             classes: 'settings-copy provider-description',
             attributes: {'data-testid': 'settings-provider-description'},
+            [Component.text(preset.description)],
           ),
-          div([
-            label([
-              span([Component.text('API base URL')], classes: 'field-label'),
+          div(classes: 'form-grid two', [
+            label(classes: 'field', [
+              span(classes: 'field-label', [Component.text('API base URL')]),
               input<String>(
                 classes: 'input ${!preset.baseUrlEditable ? 'input-readonly' : ''}',
                 type: InputType.text,
@@ -318,22 +317,18 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                 },
                 onInput: (value) => _aiBaseUrl.value = value,
               ),
-              span([
+              span(classes: 'field-hint', [
                 Component.text(
                   preset.baseUrlEditable
                       ? 'Point this at a proxy or gateway if your provider requires one.'
                       : 'OpenCode Go requests go through this site\'s /api/ai/opencode-go function.',
                 ),
-              ], classes: 'field-hint'),
-            ], classes: 'field'),
-            div([
-              div([
-                span([Component.text('Model')], classes: 'field-label'),
+              ]),
+            ]),
+            div(classes: 'field', [
+              div(classes: 'field-label-row', [
+                span(classes: 'field-label', [Component.text('Model')]),
                 button(
-                  [
-                    const Icon('refresh', size: 12),
-                    Component.text(_fetchingModels.value ? 'Fetching…' : 'Fetch models'),
-                  ],
                   classes: 'btn btn-outline btn-xs',
                   attributes: {
                     'type': 'button',
@@ -343,8 +338,12 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                   onClick: () {
                     unawaited(_fetchModels());
                   },
+                  [
+                    const Icon('refresh', size: 12),
+                    Component.text(_fetchingModels.value ? 'Fetching…' : 'Fetch models'),
+                  ],
                 ),
-              ], classes: 'field-label-row'),
+              ]),
               input<String>(
                 classes: 'input',
                 type: InputType.text,
@@ -360,23 +359,17 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                 },
                 onInput: (value) => _aiModel.value = value,
               ),
-              span([
+              span(classes: 'field-hint', [
                 Component.text('Type a model ID, choose a suggestion, or fetch the live list from your provider.'),
-              ], classes: 'field-hint'),
+              ]),
               if (_modelsStatus.value.isNotEmpty)
                 p(
-                  [Component.text(_modelsStatus.value)],
                   classes: 'field-hint ${_modelsError.value ? 'field-hint-warn' : 'field-hint-ok'}',
                   attributes: {'role': 'status', 'data-testid': 'settings-models-status'},
+                  [Component.text(_modelsStatus.value)],
                 ),
               if (_fetchedModels.value.isNotEmpty)
                 select(
-                  [
-                    if (!_fetchedModels.value.contains(_aiModel.value))
-                      option([Component.text('Choose a fetched model…')], value: '', selected: true),
-                    for (final model in _fetchedModels.value)
-                      option([Component.text(model)], value: model, selected: model == _aiModel.value),
-                  ],
                   classes: 'input select-input',
                   id: 'settings-model-select',
                   attributes: {
@@ -386,21 +379,26 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                   onChange: (values) {
                     if (values.isNotEmpty) _selectFetchedModel(values.first);
                   },
+                  [
+                    if (!_fetchedModels.value.contains(_aiModel.value))
+                      option(value: '', selected: true, [Component.text('Choose a fetched model…')]),
+                    for (final model in _fetchedModels.value)
+                      option(value: model, selected: model == _aiModel.value, [Component.text(model)]),
+                  ],
                 ),
-            ], classes: 'field'),
-          ], classes: 'form-grid two'),
-          Component.element(
-            tag: 'datalist',
+            ]),
+          ]),
+          datalist(
             id: 'ai-model-options',
-            children: [
-              for (final model in _modelOptions.value) Component.element(tag: 'option', attributes: {'value': model}),
+            [
+              for (final model in _modelOptions.value) option(value: model, const []),
             ],
           ),
-          label([
-            div([
-              span([Component.text('API key')], classes: 'field-label'),
-              span([Component.text(preset.consoleLabel)], classes: 'field-label-note'),
-            ], classes: 'field-label-row'),
+          label(classes: 'field', [
+            div(classes: 'field-label-row', [
+              span(classes: 'field-label', [Component.text('API key')]),
+              span(classes: 'field-label-note', [Component.text(preset.consoleLabel)]),
+            ]),
             input<String>(
               classes: 'input',
               type: InputType.password,
@@ -415,6 +413,8 @@ class _SettingsModalState extends SignalState<SettingsModal> {
               onInput: (value) => _aiApiKey.value = value,
             ),
             span(
+              classes: 'field-hint',
+              attributes: {'data-testid': 'settings-key-hint'},
               [
                 Component.text(
                   preset.id == 'opencode-go'
@@ -422,33 +422,32 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                       : 'Stored only in this browser and never included in exports or share links. Requests go directly from your browser to ${preset.label}; the optional base URL lets you use a CORS proxy or gateway.',
                 ),
               ],
-              classes: 'field-hint',
-              attributes: {'data-testid': 'settings-key-hint'},
             ),
-          ], classes: 'field'),
-          div([
+          ]),
+          div(classes: 'callout callout-amber', [
             const Icon('shield', size: 16),
             Component.text(
               'Local-first by default: projects, chats, snapshots, and API keys live only in this browser. Use "Export .zip" for backups before clearing site data. Provider bills and rate limits apply to your own account.',
             ),
-          ], classes: 'callout callout-amber'),
-        ], classes: 'settings-section'),
-        div([
+          ]),
+        ]),
+        div(classes: 'modal-actions', [
+          const VersionBadge(),
           button(
-            [Component.text('Cancel')],
             classes: 'btn btn-ghost',
             attributes: {'type': 'button', 'data-testid': 'settings-cancel'},
             onClick: _controller.closeSettings,
+            [Component.text('Cancel')],
           ),
           button(
-            [const Icon('check', size: 15), Component.text('Save settings')],
             classes: 'btn btn-primary',
             attributes: {'type': 'button', 'data-testid': 'settings-save'},
             onClick: () {
               unawaited(_save());
             },
+            [const Icon('check', size: 15), Component.text('Save settings')],
           ),
-        ], classes: 'modal-actions'),
+        ]),
       ],
     );
   }
@@ -461,14 +460,6 @@ class _SettingsModalState extends SignalState<SettingsModal> {
       _ => 'sparkles',
     };
     return button(
-      [
-        span([const Icon('check', size: 13)], classes: 'provider-check'),
-        span([Icon(icon, size: 18)], classes: 'provider-icon provider-icon-${provider.id}'),
-        div([
-          span([Component.text(provider.label)], classes: 'provider-name'),
-          span([Component.text(provider.tagline)], classes: 'provider-tagline'),
-        ], classes: 'provider-copy'),
-      ],
       classes: 'provider-card ${active ? 'active' : ''} provider-card-${provider.id}',
       attributes: {
         'type': 'button',
@@ -477,6 +468,14 @@ class _SettingsModalState extends SignalState<SettingsModal> {
         'data-testid': 'settings-provider-${provider.id}',
       },
       onClick: () => _selectProvider(provider.id),
+      [
+        span(classes: 'provider-check', [const Icon('check', size: 13)]),
+        span(classes: 'provider-icon provider-icon-${provider.id}', [Icon(icon, size: 18)]),
+        div(classes: 'provider-copy', [
+          span(classes: 'provider-name', [Component.text(provider.label)]),
+          span(classes: 'provider-tagline', [Component.text(provider.tagline)]),
+        ]),
+      ],
     );
   }
 }

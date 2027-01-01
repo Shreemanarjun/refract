@@ -23,24 +23,9 @@ class ModalShell extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
-    return div([
-      div([], classes: 'modal-backdrop', events: {'click': (_) => onClose()}),
+    return div(classes: 'modal-root', [
+      div(classes: 'modal-backdrop', events: {'click': (_) => onClose()}, []),
       div(
-        [
-          div([
-            div([
-              h2([Component.text(title)], classes: 'modal-title'),
-              if (subtitle != null) p([Component.text(subtitle!)], classes: 'modal-subtitle'),
-            ], classes: 'modal-head-text'),
-            button(
-              [const Icon('close', size: 18)],
-              classes: 'icon-btn',
-              attributes: {'type': 'button', 'aria-label': 'Close dialog'},
-              onClick: onClose,
-            ),
-          ], classes: 'modal-head'),
-          div(classes: 'modal-body', children),
-        ],
         classes: 'modal-panel modal-$size',
         attributes: {
           'role': 'dialog',
@@ -51,7 +36,22 @@ class ModalShell extends StatelessComponent {
         events: {
           'click': (event) => event.stopPropagation(),
         },
+        [
+          div(classes: 'modal-head', [
+            div(classes: 'modal-head-text', [
+              h2(classes: 'modal-title', [Component.text(title)]),
+              if (subtitle != null) p(classes: 'modal-subtitle', [Component.text(subtitle!)]),
+            ]),
+            button(
+              classes: 'icon-btn',
+              attributes: {'type': 'button', 'aria-label': 'Close dialog'},
+              onClick: onClose,
+              [const Icon('close', size: 18)],
+            ),
+          ]),
+          div(classes: 'modal-body', children),
+        ],
       ),
-    ], classes: 'modal-root');
+    ]);
   }
 }

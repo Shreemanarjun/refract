@@ -44,7 +44,7 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
   AppController get _controller => component.controller;
 
   String _uniqueName(String base) {
-    final taken = _controller.projects.value.map((p) => p.name.toLowerCase()).toSet();
+    final taken = _controller.projects.value.map((project) => project.name.toLowerCase()).toSet();
     if (!taken.contains(base.toLowerCase())) return base;
     for (var i = 2; i < 1000; i++) {
       final candidate = '$base $i';
@@ -102,7 +102,7 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
       final bytes = await readBrowserFile(file);
       final data = importProjectZip(archiveName: file.name, bytes: bytes);
       final project = projectFromImport(data);
-      if (_controller.projects.value.any((p) => p.id == project.id)) return;
+      if (_controller.projects.value.any((existing) => existing.id == project.id)) return;
       _controller.addProject(project);
       _controller.showToast('Imported "${project.name}"');
       _controller.openProject(project.id);
@@ -122,7 +122,8 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
 
   List<Project> get _filteredProjects {
     final query = _query.value.trim().toLowerCase();
-    final sorted = List<Project>.from(_controller.projects.value)..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final sorted = List<Project>.from(_controller.projects.value)
+      ..sort((left, right) => right.updatedAt.compareTo(left.updatedAt));
     if (query.isEmpty) return sorted;
     return sorted.where((project) {
       if (project.name.toLowerCase().contains(query)) return true;
@@ -139,26 +140,25 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
     final controller = _controller;
     final settings = controller.settings.value;
     final filtered = _filteredProjects;
-    final totalWords = controller.projects.value.fold<int>(0, (sum, p) => sum + countProjectWords(p));
-    return div([
-      header([
-        div([
+    final totalWords = controller.projects.value.fold<int>(0, (sum, project) => sum + countProjectWords(project));
+    return div(classes: 'projects-page', [
+      header(classes: 'projects-topbar', [
+        div(classes: 'topbar-inner', [
           Brand(onClick: controller.openLanding),
-          div([
-            span([const Icon('chevronRight', size: 14)], classes: 'crumb-sep'),
-            span([Component.text('Workspace')], classes: 'crumb-current'),
-          ], classes: 'topbar-crumb'),
-          div([], classes: 'topbar-spacer'),
-          nav([
+          div(classes: 'topbar-crumb', [
+            span(classes: 'crumb-sep', [const Icon('chevronRight', size: 14)]),
+            span(classes: 'crumb-current', [Component.text('Workspace')]),
+          ]),
+          div(classes: 'topbar-spacer', []),
+          nav(classes: 'topbar-actions', [
             const VersionBadge(),
             button(
-              [const Icon('layers', size: 15), Component.text('Templates')],
               classes: 'btn btn-ghost btn-sm hide-sm',
               attributes: {'type': 'button', 'data-testid': 'projects-templates-link'},
               onClick: _scrollToTemplates,
+              [const Icon('layers', size: 15), Component.text('Templates')],
             ),
             button(
-              [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
               classes: 'icon-btn',
               attributes: {
                 'type': 'button',
@@ -166,48 +166,49 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
                 'data-testid': 'theme-toggle',
               },
               onClick: () => controller.updateSettings(settings.copyWith(theme: settings.isDark ? 'light' : 'dark')),
+              [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
             ),
             button(
-              [const Icon('settings', size: 17)],
               classes: 'icon-btn',
               attributes: {'type': 'button', 'aria-label': 'Open settings', 'data-testid': 'open-settings'},
               onClick: controller.openSettings,
+              [const Icon('settings', size: 17)],
             ),
-          ], classes: 'topbar-actions'),
-        ], classes: 'topbar-inner'),
-      ], classes: 'projects-topbar'),
+          ]),
+        ]),
+      ]),
       mainEl([
-        section([
-          div([
-            div([const Icon('sparkles', size: 14), Component.text('Your workspace')], classes: 'eyebrow'),
-            h1([
+        section(classes: 'projects-hero', [
+          div(classes: 'hero-copy', [
+            div(classes: 'eyebrow', [const Icon('sparkles', size: 14), Component.text('Your workspace')]),
+            h1(classes: 'display-title', [
               Component.text('Your research desk, '),
-              span([Component.text('refracted.')], classes: 'accent-italic'),
-            ], classes: 'display-title'),
-            p([
+              span(classes: 'accent-italic', [Component.text('refracted.')]),
+            ]),
+            p(classes: 'hero-sub', [
               Component.text(
                 'Draft, compile, and refine LaTeX papers in one calm place. Every file stays in this browser until you choose to share it.',
               ),
-            ], classes: 'hero-sub'),
-          ], classes: 'hero-copy'),
-          div([
+            ]),
+          ]),
+          div(classes: 'hero-actions', [
             button(
-              [const Icon('upload', size: 16), Component.text(_importing.value ? 'Importing…' : 'Import .zip')],
               classes: 'btn btn-outline',
               attributes: {'type': 'button', 'data-testid': 'import-zip-button'},
               onClick: () {
                 inputElementById('project-import-input')?.click();
               },
+              [const Icon('upload', size: 16), Component.text(_importing.value ? 'Importing…' : 'Import .zip')],
             ),
             button(
-              [const Icon('plus', size: 16), Component.text('New project')],
               classes: 'btn btn-primary',
               attributes: {'type': 'button', 'data-testid': 'new-project-button'},
               onClick: _newBlank,
+              [const Icon('plus', size: 16), Component.text('New project')],
             ),
-          ], classes: 'hero-actions'),
-        ], classes: 'projects-hero'),
-        div([
+          ]),
+        ]),
+        div(classes: 'workspace-stats', [
           _statPill(
             'projects',
             '${controller.projects.value.length}',
@@ -220,20 +221,20 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
             settings.isAiConfigured ? 'AI ready' : 'Local AI',
             settings.isAiConfigured ? settings.aiModel : 'no key needed',
           ),
-        ], classes: 'workspace-stats'),
-        section([
-          div([
+        ]),
+        section(classes: 'projects-section', [
+          div(classes: 'section-head', [
             div([
-              h2([Component.text('Projects')], classes: 'section-title'),
-              p([
+              h2(classes: 'section-title', [Component.text('Projects')]),
+              p(classes: 'section-sub', [
                 Component.text(
                   controller.projects.value.isEmpty
                       ? 'Create a project to get started.'
                       : '${controller.projects.value.length} saved in this browser',
                 ),
-              ], classes: 'section-sub'),
+              ]),
             ]),
-            div([
+            div(classes: 'project-search', [
               const Icon('search', size: 16),
               input<String>(
                 classes: 'project-search-input',
@@ -251,76 +252,72 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
               ),
               if (_query.value.isNotEmpty)
                 button(
-                  [const Icon('close', size: 14)],
                   classes: 'icon-btn icon-btn-sm',
                   attributes: {'type': 'button', 'aria-label': 'Clear search', 'data-testid': 'project-search-clear'},
                   onClick: () {
                     _query.value = '';
                     setInputValue('project-search-input', '');
                   },
+                  [const Icon('close', size: 14)],
                 ),
-            ], classes: 'project-search'),
-          ], classes: 'section-head'),
+            ]),
+          ]),
           if (controller.projects.value.isEmpty)
-            div([
+            div(classes: 'projects-empty', [
               const Icon('book', size: 30),
               h3([Component.text('No projects yet')]),
               p([Component.text('Start from a template below, or create a blank article and compile it in seconds.')]),
               button(
-                [const Icon('plus', size: 16), Component.text('Create a blank article')],
                 classes: 'btn btn-primary',
                 attributes: {'type': 'button', 'data-testid': 'empty-new-project'},
                 onClick: _newBlank,
+                [const Icon('plus', size: 16), Component.text('Create a blank article')],
               ),
-            ], classes: 'projects-empty')
+            ])
           else if (filtered.isEmpty)
-            div([
+            div(classes: 'projects-empty', [
               const Icon('search', size: 28),
               h3([Component.text('No projects match "${_query.value}"')]),
               p([Component.text('Try a project name, a file name, or a phrase from your source.')]),
               button(
-                [Component.text('Clear search')],
                 classes: 'btn btn-outline',
                 attributes: {'type': 'button'},
                 onClick: () {
                   _query.value = '';
                   setInputValue('project-search-input', '');
                 },
+                [Component.text('Clear search')],
               ),
-            ], classes: 'projects-empty')
+            ])
           else
-            div([for (final project in filtered) _projectCard(project)], classes: 'projects-grid'),
-        ], classes: 'projects-section'),
-        section(
-          [
+            div(classes: 'projects-grid', [for (final project in filtered) _projectCard(project)]),
+        ]),
+        section(classes: 'templates-section', id: 'templates', [
+          div(classes: 'section-head', [
             div([
-              div([
-                div([const Icon('layers', size: 14), Component.text('Templates')], classes: 'eyebrow'),
-                h2([Component.text('Start from a strong first draft')], classes: 'section-title'),
-                p([
-                  Component.text('Every template compiles in your browser and is yours to edit.'),
-                ], classes: 'section-sub'),
+              div(classes: 'eyebrow', [const Icon('layers', size: 14), Component.text('Templates')]),
+              h2(classes: 'section-title', [Component.text('Start from a strong first draft')]),
+              p(classes: 'section-sub', [
+                Component.text('Every template compiles in your browser and is yours to edit.'),
               ]),
-            ], classes: 'section-head'),
-            div([
-              for (final template in projectTemplates) _templateCard(template),
-            ], classes: 'templates-grid'),
-          ],
-          classes: 'templates-section',
-          id: 'templates',
-        ),
-        footer([
-          div([const RefractMark(size: 22), Component.text('Refract')], classes: 'footer-brand'),
+            ]),
+          ]),
+          div(classes: 'templates-grid', [
+            for (final template in projectTemplates) _templateCard(template),
+          ]),
+        ]),
+        footer(classes: 'projects-footer', [
+          div(classes: 'footer-brand', [const RefractMark(size: 22), Component.text('Refract')]),
           p([
             Component.text('Open-source LaTeX workspace · v0.1.0 · TeX Live runs locally through Siglum (MIT).'),
           ]),
           button(
-            [Component.text('Back to home'), const Icon('arrowRight', size: 14)],
             classes: 'link-btn',
             attributes: {'type': 'button'},
             onClick: controller.openLanding,
+            [Component.text('Back to home'), const Icon('arrowRight', size: 14)],
           ),
-        ], classes: 'projects-footer'),
+        ]),
       ], classes: 'projects-main'),
       input(
         type: InputType.file,
@@ -338,15 +335,15 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
         },
       ),
       if (_deleteTarget.value != null) _deleteModal(_deleteTarget.value!),
-    ], classes: 'projects-page');
+    ]);
   }
 
   Component _statPill(String icon, String value, String label) {
-    return div([
-      span([Icon(icon, size: 16)], classes: 'stat-pill-icon'),
-      span([Component.text(value)], classes: 'stat-pill-value'),
-      span([Component.text(label)], classes: 'stat-pill-label'),
-    ], classes: 'stat-pill');
+    return div(classes: 'stat-pill', [
+      span(classes: 'stat-pill-icon', [Icon(icon, size: 16)]),
+      span(classes: 'stat-pill-value', [Component.text(value)]),
+      span(classes: 'stat-pill-label', [Component.text(label)]),
+    ]);
   }
 
   Component _projectCard(Project project) {
@@ -355,54 +352,10 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
     final words = countProjectWords(project);
     final snippet = _projectSnippet(project);
     return article(
+      classes: 'project-card',
+      attributes: {'data-testid': 'project-card', 'data-project-id': project.id},
       [
         div(
-          [
-            div([
-              div([
-                Icon(
-                  project.templateId == 'sample'
-                      ? 'sparkles'
-                      : template?.icon ??
-                            (project.templateId == 'imported'
-                                ? 'upload'
-                                : project.templateId == 'shared'
-                                ? 'users'
-                                : 'file'),
-                  size: 20,
-                ),
-              ], classes: 'project-tile $tile'),
-              div([
-                h3([Component.text(project.name)], classes: 'project-name'),
-                div([
-                  Component.text(
-                    template?.name ??
-                        (project.templateId == 'shared'
-                            ? 'Shared snapshot'
-                            : project.templateId == 'imported'
-                            ? 'Imported project'
-                            : 'Project'),
-                  ),
-                  Component.text(' · Updated ${timeAgo(project.updatedAt)}'),
-                ], classes: 'project-meta'),
-              ], classes: 'project-title-wrap'),
-            ], classes: 'project-card-top'),
-            p([Component.text(snippet)], classes: 'project-snippet'),
-            div([
-              span([
-                const Icon('file', size: 13),
-                Component.text('${project.files.length} ${project.files.length == 1 ? 'file' : 'files'}'),
-              ]),
-              span([const Icon('sigma', size: 13), Component.text('$words words')]),
-              if (project.versions.isNotEmpty)
-                span([const Icon('history', size: 13), Component.text('${project.versions.length} snapshots')]),
-              if (project.threads.isNotEmpty)
-                span([
-                  const Icon('sparkles', size: 13),
-                  Component.text('${project.threads.length} ${project.threads.length == 1 ? 'chat' : 'chats'}'),
-                ]),
-            ], classes: 'project-stats'),
-          ],
           classes: 'project-card-main',
           attributes: {'role': 'button', 'tabindex': '0', 'data-testid': 'project-open'},
           events: {
@@ -415,17 +368,62 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
               }
             },
           },
+          [
+            div(classes: 'project-card-top', [
+              div(classes: 'project-tile $tile', [
+                Icon(
+                  project.templateId == 'sample'
+                      ? 'sparkles'
+                      : template?.icon ??
+                            (project.templateId == 'imported'
+                                ? 'upload'
+                                : project.templateId == 'shared'
+                                ? 'users'
+                                : 'file'),
+                  size: 20,
+                ),
+              ]),
+              div(classes: 'project-title-wrap', [
+                h3(classes: 'project-name', [Component.text(project.name)]),
+                div(classes: 'project-meta', [
+                  Component.text(
+                    template?.name ??
+                        (project.templateId == 'shared'
+                            ? 'Shared snapshot'
+                            : project.templateId == 'imported'
+                            ? 'Imported project'
+                            : 'Project'),
+                  ),
+                  Component.text(' · Updated ${timeAgo(project.updatedAt)}'),
+                ]),
+              ]),
+            ]),
+            p(classes: 'project-snippet', [Component.text(snippet)]),
+            div(classes: 'project-stats', [
+              span([
+                const Icon('file', size: 13),
+                Component.text('${project.files.length} ${project.files.length == 1 ? 'file' : 'files'}'),
+              ]),
+              span([const Icon('sigma', size: 13), Component.text('$words words')]),
+              if (project.versions.isNotEmpty)
+                span([const Icon('history', size: 13), Component.text('${project.versions.length} snapshots')]),
+              if (project.threads.isNotEmpty)
+                span([
+                  const Icon('sparkles', size: 13),
+                  Component.text('${project.threads.length} ${project.threads.length == 1 ? 'chat' : 'chats'}'),
+                ]),
+            ]),
+          ],
         ),
-        div([
+        div(classes: 'project-card-actions', [
           button(
-            [Component.text('Open'), const Icon('arrowRight', size: 14)],
             classes: 'btn btn-ink btn-sm',
             attributes: {'type': 'button', 'data-testid': 'project-open-button'},
             onClick: () => _controller.openProject(project.id),
+            [Component.text('Open'), const Icon('arrowRight', size: 14)],
           ),
-          div([], classes: 'topbar-spacer'),
+          div(classes: 'topbar-spacer', []),
           button(
-            [const Icon('copy', size: 15)],
             classes: 'icon-btn',
             attributes: {
               'type': 'button',
@@ -434,9 +432,9 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
               'data-testid': 'project-duplicate',
             },
             onClick: () => _duplicate(project),
+            [const Icon('copy', size: 15)],
           ),
           button(
-            [const Icon('download', size: 15)],
             classes: 'icon-btn',
             attributes: {
               'type': 'button',
@@ -445,9 +443,9 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
               'data-testid': 'project-export',
             },
             onClick: () => _export(project),
+            [const Icon('download', size: 15)],
           ),
           button(
-            [const Icon('trash', size: 15)],
             classes: 'icon-btn icon-btn-danger',
             attributes: {
               'type': 'button',
@@ -458,11 +456,10 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
             onClick: () {
               _deleteTarget.value = project;
             },
+            [const Icon('trash', size: 15)],
           ),
-        ], classes: 'project-card-actions'),
+        ]),
       ],
-      classes: 'project-card',
-      attributes: {'data-testid': 'project-card', 'data-project-id': project.id},
     );
   }
 
@@ -489,11 +486,11 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
   String _projectSnippet(Project project) {
     final main = project.file(project.mainFile);
     if (main == null || main.isBinary) return 'No readable main file.';
-    final lines = main.content.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty);
+    final lines = main.content.split('\n').map((rawLine) => rawLine.trim()).where((rawLine) => rawLine.isNotEmpty);
     final prose = <String>[];
-    for (final line in lines) {
-      if (line.startsWith(r'\') || line.startsWith('%') || line.startsWith('}')) continue;
-      final cleaned = line
+    for (final rawLine in lines) {
+      if (rawLine.startsWith(r'\') || rawLine.startsWith('%') || rawLine.startsWith('}')) continue;
+      final cleaned = rawLine
           .replaceAll(RegExp(r'\$[^$]*\$'), '')
           .replaceAll(RegExp(r'\\[A-Za-z]+\*?(?:\[[^\]]*\])?\{([^}]*)\}'), r'$1')
           .replaceAll(RegExp(r'\\[A-Za-z]+'), '')
@@ -516,7 +513,7 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
       [
         div(classes: 'template-preview template-preview-${template.id}', [
           div(classes: 'template-paper', [
-            div([], classes: 'template-paper-band $tile'),
+            div(classes: 'template-paper-band $tile', []),
             if (template.id == 'two-column')
               div(classes: 'tp-columns', [
                 for (var col = 0; col < 2; col++)

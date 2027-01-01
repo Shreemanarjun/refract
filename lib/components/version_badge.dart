@@ -10,18 +10,17 @@ class VersionBadge extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
-    return Component.element(
-      tag: 'a',
+    return a(
+      href: kAppVersionReleaseUrl,
       classes: 'version-badge',
       attributes: {
-        'href': kAppVersionReleaseUrl,
         'target': '_blank',
         'rel': 'noopener noreferrer',
         'data-testid': 'app-version',
         'aria-label': 'Refract version $kAppVersion — open release notes',
         'title': 'Refract $kAppVersion',
       },
-      children: [Component.text(kAppVersionLabel)],
+      [Component.text(kAppVersionLabel)],
     );
   }
 }

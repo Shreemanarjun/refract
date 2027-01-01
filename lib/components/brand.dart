@@ -8,8 +8,7 @@ class RefractMark extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
-    return Component.element(
-      tag: 'svg',
+    return svg(
       classes: 'brand-mark',
       attributes: {
         'viewBox': '0 0 36 36',
@@ -18,60 +17,60 @@ class RefractMark extends StatelessComponent {
         'fill': 'none',
         'aria-hidden': 'true',
       },
-      children: [
-        Component.element(
-          tag: 'path',
+      [
+        path(
           attributes: {
             'd': 'M17.5 4.5 31.5 30H3.5L17.5 4.5Z',
             'stroke': 'currentColor',
             'stroke-width': '2.1',
             'stroke-linejoin': 'round',
           },
+          const [],
         ),
-        Component.element(
-          tag: 'path',
+        path(
           attributes: {
             'd': 'M0 18.5h13.4',
             'stroke': '#ff7a59',
             'stroke-width': '2.2',
             'stroke-linecap': 'round',
           },
+          const [],
         ),
-        Component.element(
-          tag: 'path',
+        path(
           attributes: {
             'd': 'M13.4 18.5 25 18.5',
             'stroke': '#ffd166',
             'stroke-width': '2.2',
             'stroke-linecap': 'round',
           },
+          const [],
         ),
-        Component.element(
-          tag: 'path',
+        path(
           attributes: {
             'd': 'M25 18.5 36 11',
             'stroke': '#ff7a59',
             'stroke-width': '2.2',
             'stroke-linecap': 'round',
           },
+          const [],
         ),
-        Component.element(
-          tag: 'path',
+        path(
           attributes: {
             'd': 'M25 18.5h11',
             'stroke': '#2dd4bf',
             'stroke-width': '2.2',
             'stroke-linecap': 'round',
           },
+          const [],
         ),
-        Component.element(
-          tag: 'path',
+        path(
           attributes: {
             'd': 'M25 18.5 36 26',
             'stroke': '#6d5efc',
             'stroke-width': '2.2',
             'stroke-linecap': 'round',
           },
+          const [],
         ),
       ],
     );
@@ -95,14 +94,12 @@ class Brand extends StatelessComponent {
     if (onClick == null) {
       return div(classes: classes.join(' '), content);
     }
-    return Component.element(
-      tag: 'button',
+    return button(
       classes: classes.join(' '),
-      attributes: {'type': 'button', 'aria-label': 'Refract home'},
-      events: {
-        'click': (_) => onClick!(),
-      },
-      children: content,
+      type: ButtonType.button,
+      attributes: {'aria-label': 'Refract home'},
+      onClick: onClick,
+      content,
     );
   }
 }

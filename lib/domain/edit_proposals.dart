@@ -123,10 +123,12 @@ ProposalResult applyProposal(Project project, String proposalId) {
 
   if (proposal.search.isEmpty) {
     if (existing == null) {
-      if (files.length >= maxProjectFiles)
+      if (files.length >= maxProjectFiles) {
         return ProposalResult(project, error: 'This project already has the maximum number of files.');
-      if (proposal.replace.length > maxFileBytes)
+      }
+      if (proposal.replace.length > maxFileBytes) {
         return ProposalResult(project, error: 'The suggested file is too large.');
+      }
       files[proposal.path] = ProjectFile(path: proposal.path, content: proposal.replace);
       next = proposal.copyWith(
         status: ProposalStatus.applied,
@@ -135,8 +137,9 @@ ProposalResult applyProposal(Project project, String proposalId) {
         clearUndo: false,
       );
     } else {
-      if (existing.isBinary)
+      if (existing.isBinary) {
         return ProposalResult(project, error: 'Cannot append text to the binary file ${proposal.path}.');
+      }
       final separator = existing.content.isEmpty ? '' : (existing.content.endsWith('\n') ? '\n' : '\n\n');
       final updatedContent = existing.content + separator + proposal.replace;
       files[proposal.path] = existing.copyWith(content: updatedContent);
@@ -144,8 +147,9 @@ ProposalResult applyProposal(Project project, String proposalId) {
     }
   } else {
     if (existing == null) return ProposalResult(project, error: '${proposal.path} does not exist in this project.');
-    if (existing.isBinary)
+    if (existing.isBinary) {
       return ProposalResult(project, error: 'Cannot apply a text edit to the binary file ${proposal.path}.');
+    }
     final matches = RegExp(RegExp.escape(proposal.search)).allMatches(existing.content).length;
     if (matches == 0) {
       return ProposalResult(project, error: 'The text this edit wanted to change is no longer in ${proposal.path}.');

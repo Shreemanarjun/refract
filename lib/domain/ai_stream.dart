@@ -5,6 +5,7 @@
 /// human-readable `reply` string as it arrives so the chat bubble shows prose
 /// instead of raw JSON. Once the stream completes the full payload is parsed by
 /// `parseAiResponse` as usual.
+library;
 
 /// Decodes an OpenAI-compatible SSE `chat.completion.chunk` event into text.
 String openAiStreamDelta(Map<String, dynamic> event) {

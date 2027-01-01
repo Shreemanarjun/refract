@@ -4665,3 +4665,31 @@ textarea.input {
   gap: 3px;
   color: var(--muted);
 }
+
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.version-badge:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.modal-actions .version-badge {
+  margin-right: auto;
+}

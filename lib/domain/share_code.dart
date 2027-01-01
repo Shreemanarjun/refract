@@ -46,8 +46,9 @@ String encodeShareCode(Project project) {
 ShareSnapshot decodeShareCode(String rawCode) {
   final code = rawCode.trim();
   if (code.isEmpty) throw const FormatException('This share link is missing its project code.');
-  if (code.length > maxShareCodeLength)
+  if (code.length > maxShareCodeLength) {
     throw const FormatException('This share link is too long to open in a browser.');
+  }
   if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(code)) {
     throw const FormatException('This share link is not valid. It may have been truncated when copied.');
   }

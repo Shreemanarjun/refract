@@ -1,3 +1,4 @@
+import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 const Map<String, String> _iconPaths = {
@@ -70,9 +71,8 @@ class Icon extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
-    final path = _iconPaths[name] ?? _iconPaths['info']!;
-    return Component.element(
-      tag: 'svg',
+    final pathData = _iconPaths[name] ?? _iconPaths['info']!;
+    return svg(
       classes: ['icon', if (classes != null) classes!].join(' '),
       attributes: {
         'viewBox': '0 0 24 24',
@@ -85,8 +85,8 @@ class Icon extends StatelessComponent {
         'stroke-linejoin': 'round',
         'aria-hidden': 'true',
       },
-      children: [
-        Component.element(tag: 'path', attributes: {'d': path}),
+      [
+        path(attributes: {'d': pathData}, const []),
       ],
     );
   }

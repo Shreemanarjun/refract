@@ -209,7 +209,7 @@ Body stays identical.
     test('injects Latin Modern for T1 fontenc, textcomp and elsarticle without duplicating it', () {
       const t1 =
           r'\documentclass{article}\usepackage[T1]{fontenc}\begin{document}caf\'
-          'e\end{document}';
+          'eend{document}';
       final a = makePdfLatexCompatible(t1);
       expect(a.injectedLatinModern, isTrue);
       expect(a.summary, contains('switched to Latin Modern'));
@@ -277,7 +277,7 @@ Body stays identical.
         'mathdesign',
       ];
       for (final pkg in unsupported) {
-        final source = '\\documentclass{article}\n\\usepackage[sc]{$pkg}\n\\begin{document}Hi\end{document}';
+        final source = '\\documentclass{article}\n\\usepackage[sc]{$pkg}\n\\begin{document}Hiend{document}';
         final result = makePdfLatexCompatible(source);
         expect(result.removedPackages, [pkg], reason: pkg);
         expect(result.source, isNot(contains('$pkg}')), reason: '$pkg was not stripped');
@@ -315,7 +315,7 @@ Body stays identical.
         'pifont',
       ];
       for (final pkg in supported) {
-        final source = '\\documentclass{article}\n\\usepackage{$pkg}\n\\begin{document}Hi\end{document}';
+        final source = '\\documentclass{article}\n\\usepackage{$pkg}\n\\begin{document}Hiend{document}';
         final result = makePdfLatexCompatible(source);
         expect(result.removedPackages, isEmpty, reason: pkg);
         expect(result.source, contains('\\usepackage{$pkg}'), reason: pkg);
