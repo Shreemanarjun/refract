@@ -19,10 +19,10 @@
   - **Live model lists** — each provider has a **Fetch models** button that calls its models endpoint and fills a live dropdown (manual model IDs still accepted).
   - **Streaming replies** — OpenAI/OpenCode Go and Claude responses stream token-by-token; the reply prose appears progressively in the chat bubble while edits are parsed when the response completes. Non-streaming JSON responses still work as a fallback.
   - No key? A deterministic **offline assistant** still proofreads, fixes common compile errors (missing packages, missing `\end{document}`, asset hints), outlines, and reports stats.
-  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history). Auto-apply only edits the active file or files the prompt names explicitly — cross-file proposals are held for manual review so the wrong file is never changed silently. Failed requests show **Retry** and **Settings** buttons; OpenCode Go model outages fall back automatically and switch to the working model.
+  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history). Auto-apply only edits the active file or files the prompt names explicitly — cross-file proposals are held for manual review so the wrong file is never changed silently. Every proposed edit is validated against the current workspace files before display: exact unique `search` text, valid paths, file limits. Invalid edits trigger one automatic repair turn with the validation errors; anything still invalid is skipped with a clear note. Replies have **Copy** and **Regenerate** actions, failed requests show **Retry** and **Settings** buttons, and OpenCode Go model outages fall back automatically and switch to the working model. Applying AI edits (manual or auto) saves a History snapshot automatically.
 - **Encrypted chat history.** AI conversations persist across reloads and sessions, encrypted in the browser with **AES-256-GCM**. A random device key lives in IndexedDB (`refract-vault`), separate from workspace data in `localStorage`; plaintext chat titles and messages are never written to storage. Legacy plaintext chats migrate on first save.
 - **Literature → BibTeX.** Search OpenAlex (Crossref fallback), inspect authors/year/venue/citations, add entries to `references.bib`, and insert `\cite{…}` at the cursor. A bibliography panel and citation picker read your `.bib` files.
-- **Version history.** Manual or `Ctrl/⌘+S` snapshots; restoring keeps a safety snapshot of current files first.
+  - **Version history.** Manual or `Ctrl/⌘+S` snapshots, plus automatic snapshots whenever an AI suggestion is applied (manual Apply or Auto-apply); restoring keeps a safety snapshot of current files first.
 - **Sharing and local live co-editing.** Snapshot links carry a compressed read-only copy of the project that imports as an editable project; malformed links fail politely. Open tabs in the same browser sync edits, comments, and presence over `BroadcastChannel`.
 - **Review notes.** Comment on a selection or line, jump back to it, resolve/reopen, delete — synced with live tabs.
 - **Editor quality of life.** Light/dark themes, split/editor/PDF layouts, compile log viewer, “Fix with AI” from a failed build, PDF download, keyboard shortcuts (`Ctrl/⌘+S`, `Ctrl/⌘+Enter`), responsive layouts down to phones.
@@ -38,6 +38,7 @@
 | AI | `http` against OpenCode Go proxy, OpenAI Chat Completions, Anthropic Messages |
 | Server | Dart [`dox_core`](https://pub.dev/packages/dox_core) 3.3.3 — `bin/server.dart` serves the client, `/healthz`, and the `/api/ai/opencode-go` relay; compiled with `dox build` into a native bundle for Docker |
 | Hosting | Dokploy at <https://dokploy.shreeman.dev>, auto-deploy on `v*` tags → <https://refract.shreeman.dev> |
+| Version | Current release shown as a clickable badge (`v0.1.6`) on landing, workspace, editor, share and settings; `/healthz` returns `{"ok":true,"service":"refract","version":"0.1.6"}` |
 
 ## Repository layout
 
@@ -58,7 +59,7 @@ lib/
 bin/server.dart                Dox server: static client, /healthz, AI relay
 tool/compiler/                 reproducible build of web/compiler bridge + worker
 web/                           index.html, app.css, landing.css, compiler assets
-test/                          131 Dart VM tests (domain, crypto codec, proxy, history)
+test/                          191 Dart VM tests (domain, AI validation/streaming, crypto codec, proxy, history, diagnostics)
 tool/e2e/                      Playwright end-to-end suite + QA artifacts
 docs/                          architecture, deployment, QA report
 .opencode/agents/              refract-implementer.md and refract-qa.md
@@ -130,7 +131,7 @@ Open **Settings** (gear icon) in the workspace and pick a provider card:
 
 ```sh
 dart analyze                               # analyzer + Jaspr lints
-dart test                                  # 131 unit tests (domain, codec, crypto, proxy, history)
+dart test                                  # 191 unit tests (domain, AI validation/streaming, codec, crypto, proxy, history)
 node tool/e2e/run.mjs                      # Playwright E2E against build/jaspr
 ```
 
@@ -146,7 +147,8 @@ Production runs on Dokploy at <https://dokploy.shreeman.dev> as the **Refract** 
 - **Automatic deploy:** trigger type **Tag** with pattern `v*` and Auto Deploy on. Pushing a release tag rebuilds and redeploys the app. `.github/workflows/ci.yml` runs analysis/tests/build for pull requests and `main`, and creates a GitHub Release for `v*` tags.
 
 ```sh
-git tag v0.1.0 && git push origin v0.1.0
+# Bump lib/domain/version.dart and pubspec.yaml together first (checked by test/version_test.dart)
+git tag v0.1.6 && git push origin v0.1.6
 ```
 
 Full runbook, manual redeploy steps, and troubleshooting: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -165,7 +167,7 @@ See [docs/AGENTS.md](docs/AGENTS.md) for the workflow and hand-off contract.
 - **Collaboration is local-browser.** Live sync uses `BroadcastChannel` across tabs in the same browser profile; share links send a static compressed snapshot, not real-time cross-device sync.
 - **Storage is bounded by the browser.** Projects, binary assets, chats, snapshots, and keys live in `localStorage` (about 4 MB of project content is enforced in-app). Export `.zip` for backups.
 - **Share links carry the project.** Text compresses well; image-heavy projects exceed 20,000 characters and the UI warns that chat apps may truncate the link. Prefer `.zip` for large papers.
-- **AI output is a proposal, not truth.** Local rules are intentionally mechanical; hosted models can be wrong. By default every edit requires approval (Auto-apply can be enabled per browser), failed requests show a Retry button, and citation claims should be verified by the author.
+- **AI output is a proposal, not truth.** Local rules are intentionally mechanical; hosted models can be wrong, so edits are validated against the live project files, repaired once when possible, and proposed rather than silently trusted. By default every edit requires approval (Auto-apply can be enabled per browser), cross-file auto-applies are held for review, failed requests offer Retry/Settings, and citation claims should be verified by the author.
 - **No Prism import.** Refract can import an exported LaTeX project as `.zip`, but it cannot read Prism's proprietary export automatically.
 - **TeX features.** On-demand package fetching and BibTeX work through Siglum; features needing external tools (shell-escape, Biber, SVG/EPS inclusion) are outside the WASM engine's scope. The browser XeLaTeX build currently cannot start (its font database fails); Auto uses pdfLaTeX and adapts XeLaTeX-only font setup, while an explicit XeLaTeX run automatically falls back to pdfLaTeX with a visible notice. Some font families and classes (for example Beamer, acmart, minted, biblatex/Biber) are incomplete in the hosted TeX Live bundle; Refract substitutes Latin Modern where possible and explains remaining failures with actionable steps.
 

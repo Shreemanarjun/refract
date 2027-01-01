@@ -1357,13 +1357,71 @@ class _EditorPageState extends SignalState<EditorPage> {
         final content = result.content;
         if (result.model.isNotEmpty) usedModel = result.model;
         if (result.fallback) fallbackFrom = settings.aiModel;
-        final parsed = parseAiResponse(content);
+        var check = checkAiResponse(project, parseAiResponse(content));
+        if (!check.valid && project.files.isNotEmpty) {
+          // One self-repair pass: send the validation errors back to the model
+          // so invalid search fragments or paths become exact, applicable edits.
+          _aiStreamingRaw = '';
+          if (mounted) {
+            _update(() {
+              _aiStreamingText.value = '';
+              _aiStreamingModel.value = usedModel;
+              _aiStreamingFallbackFrom.value = fallbackFrom;
+            });
+          }
+          try {
+            final repairMessages = <Map<String, String>>[
+              ...messages,
+              {'role': 'assistant', 'content': content},
+              {'role': 'user', 'content': buildEditRepairPrompt(check.issues)},
+            ];
+            final repair = await requestAiCompletionDetailed(
+              settings: settings,
+              messages: repairMessages,
+              sessionId: thread.id,
+              proxyOrigin: web.window.location.origin,
+              stream: true,
+              onModel: (model, fallback) {
+                usedModel = model;
+                if (fallback) fallbackFrom = settings.aiModel;
+                if (!mounted) return;
+                _update(() {
+                  _aiStreamingModel.value = model;
+                  _aiStreamingFallbackFrom.value = fallback ? settings.aiModel : '';
+                });
+              },
+              onDelta: (delta) {
+                _aiStreamingRaw += delta;
+                if (!mounted) return;
+                _update(() => _aiStreamingText.value = streamingReplyText(_aiStreamingRaw));
+                _scrollChatSoon();
+              },
+            );
+            if (repair.model.isNotEmpty) usedModel = repair.model;
+            if (repair.fallback) fallbackFrom = settings.aiModel;
+            final repaired = checkAiResponse(project, parseAiResponse(repair.content));
+            if (repaired.invalidProposals.length < check.invalidProposals.length ||
+                (repaired.invalidProposals.length == check.invalidProposals.length &&
+                    repaired.response.proposals.length >= check.response.proposals.length)) {
+              check = repaired;
+            }
+          } catch (_) {
+            // Keep the initial reply and its valid edits when the repair request fails.
+          }
+        }
+        var replyText = check.response.reply;
+        if (check.invalidProposals.isNotEmpty) {
+          final skippedPaths = check.invalidProposals.map((proposal) => proposal.path).toSet().join(', ');
+          final count = check.invalidProposals.length;
+          replyText =
+              '$replyText\n\n$count suggested ${count == 1 ? 'edit was' : 'edits were'} skipped because ${count == 1 ? 'it did' : 'they did'} not match the current workspace files ($skippedPaths).';
+        }
         reply = ChatMessage(
           id: newId('msg'),
           role: 'assistant',
-          text: parsed.reply,
+          text: replyText,
           createdAt: DateTime.now().toUtc(),
-          proposals: parsed.proposals,
+          proposals: check.response.proposals,
           isLocal: false,
           model: usedModel,
           fallbackFrom: fallbackFrom,
@@ -1443,6 +1501,9 @@ class _EditorPageState extends SignalState<EditorPage> {
                 failures.add(result.error ?? 'Could not apply an edit.');
               }
             }
+            if (appliedCount > 0) {
+              nextProject = withVersionSnapshot(nextProject, 'AI edit · ${appliedPaths.join(', ')}');
+            }
           }
         }
         _update(() {
@@ -1468,7 +1529,7 @@ class _EditorPageState extends SignalState<EditorPage> {
               : ' · ${heldPaths.length} for another file held for review (${heldPaths.join(', ')})';
           _controller.showToast(
             failures.isEmpty
-                ? 'AI edited $editedFiles · $appliedCount ${appliedCount == 1 ? 'edit' : 'edits'} applied, Undo is in chat$heldNote'
+                ? 'AI edited $editedFiles · $appliedCount ${appliedCount == 1 ? 'edit' : 'edits'} applied · snapshot saved to History · Undo is in chat$heldNote'
                 : 'Applied $appliedCount AI ${appliedCount == 1 ? 'edit' : 'edits'} to $editedFiles; ${failures.length} need review$heldNote',
           );
         } else if (heldPaths.isNotEmpty) {
@@ -1527,17 +1588,36 @@ class _EditorPageState extends SignalState<EditorPage> {
     _restoreFromHistory(redoProject(project), undoing: false);
   }
 
+  EditProposal? _proposalById(Project project, String proposalId) {
+    for (final thread in project.threads) {
+      for (final message in thread.messages) {
+        for (final proposal in message.proposals) {
+          if (proposal.id == proposalId) return proposal;
+        }
+      }
+    }
+    return null;
+  }
+
   void _applyProposal(String proposalId) {
     final project = _project.value;
     if (project == null) return;
+    final proposal = _proposalById(project, proposalId);
     final result = applyProposal(pushUndo(project, label: 'AI edit'), proposalId);
     if (!result.ok) {
       _controller.showToast(result.error!, kind: 'error');
       return;
     }
-    _commit(result.project, immediate: true);
+    final label = 'AI edit · ${proposal == null || proposal.path.isEmpty ? 'applied' : proposal.path}';
+    _commit(withVersionSnapshot(result.project, label), immediate: true);
     Future.microtask(() => _syncEditorDom());
-    _controller.showToast('Edit applied');
+    _controller.showToast('Edit applied · snapshot saved to History');
+  }
+
+  Future<void> _copyAssistantText(String text) async {
+    final ok = await copyToClipboard(text);
+    if (!mounted) return;
+    _controller.showToast(ok ? 'Reply copied' : 'Clipboard is blocked by the browser.', kind: ok ? 'info' : 'error');
   }
 
   void _undoProposal(String proposalId) {
@@ -2881,6 +2961,10 @@ class _EditorPageState extends SignalState<EditorPage> {
     final threads = project.threads.reversed.toList();
     final activeThread = project.thread(_activeThreadId.value);
     final messages = activeThread?.messages ?? const <ChatMessage>[];
+    String? lastAssistantId;
+    for (final message in messages) {
+      if (!message.isUser) lastAssistantId = message.id;
+    }
     final words = countProjectWords(project);
     return aside(
       classes: 'ai-panel',
@@ -2959,7 +3043,8 @@ class _EditorPageState extends SignalState<EditorPage> {
           if (messages.isEmpty && !_aiBusy.value)
             _aiOnboarding()
           else ...[
-            for (final message in messages) _messageBubble(message, settings),
+            for (final message in messages)
+              _messageBubble(message, settings, canRegenerate: message.id == lastAssistantId),
             if (_aiBusy.value && _aiStreamingText.value.isEmpty)
               div(
                 classes: 'msg-row assistant',
@@ -3133,7 +3218,7 @@ class _EditorPageState extends SignalState<EditorPage> {
     );
   }
 
-  Component _messageBubble(ChatMessage message, AppSettings settings) {
+  Component _messageBubble(ChatMessage message, AppSettings settings, {bool canRegenerate = false}) {
     if (message.isUser) {
       return div(
         classes: 'msg-row user',
@@ -3197,6 +3282,27 @@ class _EditorPageState extends SignalState<EditorPage> {
               ),
             ]),
           for (final proposal in message.proposals) _proposalCard(proposal),
+          if (!message.isError)
+            div(classes: 'msg-retry', [
+              button(
+                classes: 'btn btn-ghost btn-xs',
+                attributes: {'type': 'button', 'title': 'Copy reply', 'data-testid': 'ai-copy'},
+                onClick: () => unawaited(_copyAssistantText(message.text)),
+                [const Icon('copy', size: 12), Component.text('Copy')],
+              ),
+              if (canRegenerate)
+                button(
+                  classes: 'btn btn-ghost btn-xs',
+                  attributes: {
+                    'type': 'button',
+                    'title': 'Ask again for a new answer',
+                    'data-testid': 'ai-regenerate',
+                    if (_aiBusy.value) 'disabled': 'disabled',
+                  },
+                  onClick: _aiBusy.value ? null : () => unawaited(_retryAiMessage(message)),
+                  [const Icon('refresh', size: 12), Component.text('Regenerate')],
+                ),
+            ]),
         ]),
       ],
     );

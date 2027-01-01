@@ -109,3 +109,16 @@ String _safeMain(Map<String, ProjectFile> files, String fallback) {
       files.keys.firstOrNull ??
       fallback;
 }
+
+/// Appends a named version-history snapshot of the project's current files.
+Project withVersionSnapshot(Project project, String label, {DateTime? now}) {
+  final timestamp = (now ?? DateTime.now()).toUtc();
+  final version = ProjectVersion(
+    id: newId('ver'),
+    label: label,
+    createdAt: timestamp,
+    files: Map<String, ProjectFile>.from(project.files),
+    mainFile: project.mainFile,
+  );
+  return project.copyWith(versions: [...project.versions, version], updatedAt: timestamp);
+}

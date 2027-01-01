@@ -107,6 +107,130 @@ AiResponse parseAiResponse(String content) {
   return AiResponse(reply: reply, proposals: proposals);
 }
 
+class ProposalValidation {
+  const ProposalValidation.valid(this.path) : error = null;
+  const ProposalValidation.invalid(this.error) : path = null;
+
+  /// Canonical path (existing file's exact casing, or the normalized new path).
+  final String? path;
+  final String? error;
+
+  bool get ok => error == null;
+}
+
+String? _canonicalProjectPath(Project project, String path) {
+  if (project.files.containsKey(path)) return path;
+  final lower = path.toLowerCase();
+  for (final existing in project.files.keys) {
+    if (existing.toLowerCase() == lower) return existing;
+  }
+  return null;
+}
+
+/// Validates an AI-proposed edit against the current project before it is
+/// shown to the author. Mirrors the checks in [applyProposal] and returns
+/// actionable messages for the AI repair turn.
+ProposalValidation validateAiProposal(Project project, EditProposal proposal) {
+  final pathError = validateFilePath(proposal.path);
+  if (pathError != null) {
+    return ProposalValidation.invalid('Invalid path "${proposal.path}": $pathError');
+  }
+  final normalized = proposal.path.normalizedPath;
+  if (proposal.search.isEmpty && proposal.replace.isEmpty) {
+    return ProposalValidation.invalid('Edit for $normalized is empty (both search and replace are blank).');
+  }
+  final canonical = _canonicalProjectPath(project, normalized);
+  final path = canonical ?? normalized;
+  final existing = project.files[path];
+  if (proposal.search.isEmpty) {
+    if (existing == null) {
+      if (project.files.length >= maxProjectFiles) {
+        return ProposalValidation.invalid('This project already has the maximum number of files ($maxProjectFiles).');
+      }
+      if (proposal.replace.length > maxFileBytes) {
+        return ProposalValidation.invalid('The proposed new file $path is larger than the 3 MB limit.');
+      }
+      return ProposalValidation.valid(path);
+    }
+    if (existing.isBinary) {
+      return ProposalValidation.invalid('$path is a binary file; text cannot be appended to it.');
+    }
+    final separator = existing.content.isEmpty ? '' : (existing.content.endsWith('\n') ? '\n' : '\n\n');
+    if (existing.content.length + separator.length + proposal.replace.length > maxFileBytes) {
+      return ProposalValidation.invalid('Appending to $path would exceed the 3 MB file size limit.');
+    }
+    return ProposalValidation.valid(path);
+  }
+  if (existing == null) {
+    final files = project.sortedFiles.map((file) => file.path).join(', ');
+    return ProposalValidation.invalid(
+      'Path "$normalized" does not exist in the project. Existing files: $files. Use an exact project path.',
+    );
+  }
+  if (existing.isBinary) {
+    return ProposalValidation.invalid('$path is a binary file; text edits are not allowed.');
+  }
+  final matches = RegExp(RegExp.escape(proposal.search)).allMatches(existing.content).length;
+  if (matches == 0) {
+    return ProposalValidation.invalid(
+      'The search text was not found in $path. Copy the exact current text from the file in PROJECT FILES (no ellipses, paraphrasing, or stale text).',
+    );
+  }
+  if (matches > 1) {
+    return ProposalValidation.invalid(
+      'The search text matches $matches places in $path. Include more unique surrounding text from the file so it matches exactly once.',
+    );
+  }
+  return ProposalValidation.valid(path);
+}
+
+class AiResponseCheck {
+  const AiResponseCheck({required this.response, required this.issues, required this.invalidProposals});
+
+  /// Response with canonicalized paths and only valid proposals.
+  final AiResponse response;
+
+  /// Human-readable validation issues for the repair prompt.
+  final List<String> issues;
+  final List<EditProposal> invalidProposals;
+
+  bool get valid => invalidProposals.isEmpty;
+}
+
+/// Validates every AI edit against [project], canonicalizing path casing and
+/// separating valid proposals from ones that cannot be applied.
+AiResponseCheck checkAiResponse(Project project, AiResponse response) {
+  final proposals = <EditProposal>[];
+  final issues = <String>[];
+  final invalid = <EditProposal>[];
+  for (var i = 0; i < response.proposals.length; i++) {
+    final proposal = response.proposals[i];
+    final validation = validateAiProposal(project, proposal);
+    if (validation.ok && validation.path != null) {
+      final canonical = validation.path!;
+      proposals.add(canonical == proposal.path ? proposal : proposal.copyWith(path: canonical));
+    } else {
+      invalid.add(proposal);
+      issues.add('Edit ${i + 1} for "${proposal.path}" (${proposal.summary}): ${validation.error}');
+    }
+  }
+  return AiResponseCheck(
+    response: AiResponse(reply: response.reply, proposals: proposals),
+    issues: issues,
+    invalidProposals: invalid,
+  );
+}
+
+/// Prompt sent back to the model when its first set of edits did not validate.
+String buildEditRepairPrompt(List<String> issues) {
+  final details = issues.map((issue) => '- $issue').join('\n');
+  return 'Your proposed edits did not validate against the current workspace files:\n$details\n\n'
+      'Return the corrected complete JSON object only, using the same shape {"reply":"...","edits":[...]}. '
+      'Every "search" string must be copied verbatim from the current file content shown in PROJECT FILES and match exactly once. '
+      'Use exact project paths. If no valid edit is possible, return an empty "edits" array and explain briefly in "reply". '
+      'Do not claim an edit was applied; the app applies edits only after your response.';
+}
+
 ProposalResult applyProposal(Project project, String proposalId) {
   final lookup = _findProposal(project, proposalId);
   if (lookup == null) return ProposalResult(project, error: 'That suggestion no longer exists.');

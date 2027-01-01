@@ -182,4 +182,34 @@ void main() {
     expect(restored.undoHistory.single.files['main.tex']!.content, 'one');
     expect(Project.fromJson(undone.toJson()).undoHistory, isEmpty);
   });
+
+  test('withVersionSnapshot appends a named post-edit snapshot with independent files', () {
+    final base = projectWith('original', extra: '@article{k, title={T}}');
+    final edited = base.copyWith(
+      files: {
+        ...base.files,
+        'main.tex': const ProjectFile(path: 'main.tex', content: 'changed'),
+      },
+    );
+    final t = DateTime.utc(2027, 2, 2, 9, 30);
+    final snapshot = withVersionSnapshot(edited, 'AI edit · main.tex', now: t);
+    expect(snapshot.versions, hasLength(1));
+    final version = snapshot.versions.single;
+    expect(version.label, 'AI edit · main.tex');
+    expect(version.createdAt, t);
+    expect(version.mainFile, 'main.tex');
+    expect(version.files['main.tex']!.content, 'changed');
+    expect(version.files['refs.bib']!.content, '@article{k, title={T}}');
+
+    // Mutating the project's live files later must not alter the snapshot.
+    final later = snapshot.copyWith(
+      files: {
+        ...snapshot.files,
+        'main.tex': const ProjectFile(path: 'main.tex', content: 'later edit'),
+      },
+    );
+    expect(later.versions.single.files['main.tex']!.content, 'changed');
+    final second = withVersionSnapshot(later, 'Second', now: t.add(const Duration(minutes: 1)));
+    expect(second.versions.map((v) => v.label), ['AI edit · main.tex', 'Second']);
+  });
 }

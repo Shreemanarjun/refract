@@ -4614,6 +4614,9 @@ textarea.input {
 
 .msg-retry {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
   margin-top: 1px;
 }
 
