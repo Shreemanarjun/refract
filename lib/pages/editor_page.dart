@@ -165,7 +165,10 @@ class _EditorPageState extends SignalState<EditorPage> {
     _sidebarOpen.value = width >= 860;
     _initLive();
     _installKeyHandler();
-    Future.microtask(_syncEditorDom);
+    Future.microtask(() {
+      _syncEditorDom();
+      _scrollChatSoon();
+    });
   }
 
   String _initialFile(Project project) {
@@ -1193,6 +1196,7 @@ class _EditorPageState extends SignalState<EditorPage> {
     final input = asTextAreaElement(web.document.getElementById('ai-input'));
     input?.value = '';
     Future.microtask(_syncThreadSelect);
+    _scrollChatSoon();
   }
 
   void _deleteActiveThread() {
@@ -1207,6 +1211,7 @@ class _EditorPageState extends SignalState<EditorPage> {
     _commit(next, immediate: true);
     _controller.showToast('Chat deleted');
     Future.microtask(_syncThreadSelect);
+    _scrollChatSoon();
   }
 
   String _chatTitle(String prompt) {
@@ -1217,11 +1222,30 @@ class _EditorPageState extends SignalState<EditorPage> {
     return text.length > 42 ? '${text.substring(0, 41)}…' : text;
   }
 
+  int _chatScrollRequest = 0;
+
+  /// Scrolls the AI transcript to the newest message. On refresh the panel can
+  /// render a frame or two after this call, and thread switches replace the
+  /// message list, so retry on animation frames until the list exists and its
+  /// height settles (then keep the latest request only).
   void _scrollChatSoon() {
-    Future.microtask(() {
+    final request = ++_chatScrollRequest;
+    var attempts = 0;
+    void step() {
+      if (!mounted || request != _chatScrollRequest) return;
+      attempts += 1;
       final element = asHtmlElement(web.document.getElementById('ai-chat-scroll'));
-      if (element != null) element.scrollTop = element.scrollHeight;
-    });
+      if (element != null) {
+        element.scrollTop = element.scrollHeight;
+        if (attempts < 8) {
+          web.window.requestAnimationFrame(((num _) => step()).toJS);
+        }
+      } else if (attempts < 20) {
+        web.window.requestAnimationFrame(((num _) => step()).toJS);
+      }
+    }
+
+    Future.microtask(step);
   }
 
   Future<void> _sendPrompt(String rawPrompt) async {
@@ -1928,7 +1952,11 @@ class _EditorPageState extends SignalState<EditorPage> {
             'aria-label': 'Toggle AI assistant',
             'title': 'Toggle AI assistant',
           },
-          onClick: () => _update(() => _aiOpen.value = !_aiOpen.value),
+          onClick: () {
+            final opening = !_aiOpen.value;
+            _update(() => _aiOpen.value = opening);
+            if (opening) _scrollChatSoon();
+          },
           [const Icon('sparkles', size: 15), Component.text('AI')],
         ),
         button(

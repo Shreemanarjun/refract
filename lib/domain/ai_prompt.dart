@@ -58,7 +58,7 @@ User: Tighten the first sentence of the introduction.
 
 Example 2 — multi-file change:
 User: Add a citation to our references file and update the method section.
-{"reply":"Added \\cite{smith2025} in sections/method.tex and the matching entry in references.bib.","edits":[{"path":"sections/method.tex","search":"We follow the standard protocol.","replace":"We follow the standard protocol \\cite{smith2025}.","summary":"Add citation"},{"path":"references.bib","search":"","replace":"\\n@article{smith2025, title={Method}, author={Smith, A.}, year={2025}}\\n","summary":"Add Smith 2025 reference"}]}
+{"reply":"Added \\cite{smith2025} in sections/method.tex and the matching entry in references.bib.","edits":[{"path":"sections/method.tex","search":"We follow the standard protocol.","replace":"We follow the standard protocol \\cite{smith2025}.","summary":"Add citation"},{"path":"references.bib","search":"","replace":"\n@article{smith2025, title={Method}, author={Smith, A.}, year={2025}}\n","summary":"Add Smith 2025 reference"}]}
 
 Example 3 — no edit requested:
 User: What is the main contribution?

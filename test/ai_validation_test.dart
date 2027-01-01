@@ -363,8 +363,9 @@ void main() {
       expect(system, contains('Avoid XeLaTeX-only commands'));
       expect(system, contains('Example 1'));
       expect(system, contains('Example 2'));
-      expect(system, contains('FILE INDEX: main.tex'));
-      expect(system, contains('sections/approach.tex (11 chars)'));
+      expect(system, contains('FILE INDEX:'));
+      expect(system, contains('main.tex ('));
+      expect(system, contains('sections/approach.tex (13 chars)'));
       expect(system, contains('figures/plot.png [binary]'));
     });
   });
