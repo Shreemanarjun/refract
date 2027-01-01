@@ -379,20 +379,63 @@ void main() {
         );
       });
       const settings = AppSettings(aiProvider: 'opencode-go', aiModel: 'kimi-k3.1-pro', aiApiKey: 'oc_key_123');
+      String? routedModel;
+      var routedFallback = false;
       final content = await requestAiCompletion(
         settings: settings,
         messages: messages,
         sessionId: 'chat_xyz',
         proxyOrigin: 'https://refract.example',
         client: client,
+        onModel: (model, fallback) {
+          routedModel = model;
+          routedFallback = fallback;
+        },
       );
       expect(content, 'ok');
+      expect(routedModel, isNull, reason: 'plain responses without proxy headers keep the configured model');
+      expect(routedFallback, isFalse);
       expect(captured.url.toString(), 'https://refract.example/api/ai/opencode-go');
       expect(captured.headers['x-opencode-session'], 'ses_chat_xyz');
       expect(captured.headers['authorization'], 'Bearer oc_key_123');
       final sent = jsonDecode(captured.body) as Map<String, dynamic>;
       expect(sent['model'], 'kimi-k3.1-pro');
       expect((sent['messages'] as List).length, 4);
+    });
+
+    test('requestAiCompletion reports proxy fallback model headers', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': 'fallback answer'},
+              },
+            ],
+          }),
+          200,
+          headers: {
+            'content-type': 'application/json',
+            'x-refract-model': 'gpt-6-luna',
+            'x-refract-fallback': 'true',
+          },
+        ),
+      );
+      String? routedModel;
+      var routedFallback = false;
+      final content = await requestAiCompletion(
+        settings: const AppSettings(aiProvider: 'opencode-go', aiModel: 'glm-5.3', aiApiKey: 'oc_key_123456'),
+        messages: messages,
+        proxyOrigin: 'https://refract.example',
+        client: client,
+        onModel: (model, fallback) {
+          routedModel = model;
+          routedFallback = fallback;
+        },
+      );
+      expect(content, 'fallback answer');
+      expect(routedModel, 'gpt-6-luna');
+      expect(routedFallback, isTrue);
     });
 
     test('requestAiCompletion surfaces provider-specific errors', () async {

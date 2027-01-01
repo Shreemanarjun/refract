@@ -65,6 +65,8 @@ PORT=3000 dart run bin/server.dart   # serves build/jaspr + /api/ai/opencode-go
 
 `bin/server.dart` resolves static files from `REFRACT_STATIC_DIR`, then `public/`, then `build/jaspr/` (whichever contains `index.html`). The Docker build stages the client in `public/` before `dox build` (which replaces `build/`) and copies both the bundle and `public/` into the runtime image.
 
+Cache busting: static files are served with `Cache-Control: public, max-age=0` (ETag revalidation) and `index.html` (served `no-cache`) rewrites local JS/CSS URLs to `?v=<buildId>`, where `buildId` is a hash of the client asset sizes/timestamps computed at server start. This avoids Cloudflare's default 4-hour JS/CSS edge cache serving a previous deploy after a release; `window.REFRACT_BUILD` also versions `compiler/worker.js`.
+
 The OpenCode Go relay lives in `lib/server/opencode_proxy.dart` (pure Dart, injectable HTTP client) and is unit-tested by `dart test`; `bin/server.dart` wires it to `POST /api/ai/opencode-go` (other methods → 405).
 
 ## Environment variables

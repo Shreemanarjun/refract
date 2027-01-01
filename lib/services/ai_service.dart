@@ -185,7 +185,7 @@ String _providerError(AiProviderPreset provider, int status, String bodyText) {
 
   if (provider.id == 'opencode-go') {
     if (status == 404) {
-      return 'OpenCode Go relay was not found (404). Use the bundled Refract server (/api/ai/opencode-go) or pick ChatGPT or Claude in Settings.';
+      return 'OpenCode Go proxy was not found (404). Use the bundled Refract server (/api/ai/opencode-go) or pick ChatGPT or Claude in Settings.';
     }
     if (status == 401) return 'OpenCode Go rejected the API key (401). Check it in Settings.';
     if (status == 402 || status == 403) {
@@ -217,6 +217,7 @@ Future<String> requestAiCompletion({
   String sessionId = 'ses_refract',
   String proxyOrigin = '',
   http.Client? client,
+  void Function(String model, bool fallback)? onModel,
 }) async {
   if (!settings.isAiConfigured) {
     throw const AiServiceException('Add an API key in Settings to use a hosted AI model.');
@@ -241,6 +242,10 @@ Future<String> requestAiCompletion({
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AiServiceException(_providerError(request.provider, response.statusCode, response.body));
     }
+    final routedModel = (response.headers['x-refract-model'] ?? response.headers['X-Refract-Model'] ?? '').trim();
+    final usedFallback =
+        response.headers['x-refract-fallback'] == 'true' || response.headers['X-Refract-Fallback'] == 'true';
+    if (routedModel.isNotEmpty) onModel?.call(routedModel, usedFallback);
     Object? decoded;
     try {
       decoded = jsonDecode(response.body);

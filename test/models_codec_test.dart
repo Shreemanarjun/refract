@@ -23,7 +23,7 @@ void main() {
       expect(aiProviderById('opencode-go').baseUrlEditable, isFalse);
       expect(aiProviderById('chatgpt').baseUrlEditable, isTrue);
       expect(aiProviderById('claude').baseUrlEditable, isTrue);
-      expect(aiProviderById('opencode-go').defaultModel, 'glm-5.3');
+      expect(aiProviderById('opencode-go').defaultModel, 'gpt-6-luna');
       expect(aiProviderById('chatgpt').defaultModel, 'gpt-6.3-astra');
       expect(aiProviderById('claude').defaultModel, 'claude-sonnet-5-6');
     });
@@ -350,5 +350,26 @@ The value is $x + y$ and \emph{important}. % trailing comment words
       expect(initialsFor('  '), 'R');
       expect(formatDate(DateTime(2027, 1, 9, 12)), contains('Jan 9, 2027'));
     });
+  });
+
+  test('ChatMessage round-trips model fallback metadata through JSON', () {
+    final now = DateTime.utc(2027, 1, 2);
+    final message = ChatMessage(
+      id: 'm1',
+      role: 'assistant',
+      text: 'Recovered',
+      createdAt: now,
+      model: 'gpt-6-luna',
+      fallbackFrom: 'deepseek-v4.1-flash',
+    );
+    final restored = ChatMessage.fromJson(message.toJson());
+    expect(restored.model, 'gpt-6-luna');
+    expect(restored.fallbackFrom, 'deepseek-v4.1-flash');
+    final plain = ChatMessage.fromJson(ChatMessage(id: 'm2', role: 'assistant', text: 'hi', createdAt: now).toJson());
+    expect(plain.model, isEmpty);
+    expect(plain.fallbackFrom, isEmpty);
+    final copied = message.copyWith(text: 'Changed');
+    expect(copied.model, 'gpt-6-luna');
+    expect(copied.fallbackFrom, 'deepseek-v4.1-flash');
   });
 }

@@ -169,6 +169,43 @@ Body stays identical.
       expect(result.changed, isTrue);
     });
 
+    test('adapts the XeLaTeX babel and enumitem preamble regression', () {
+      const source = r'''\documentclass{article}
+\usepackage{fontspec}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Sans}
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt, parsep=0pt}
+\begin{document}
+\begin{itemize}
+\item First point
+\item Second point
+\end{itemize}
+\end{document}''';
+      final result = makePdfLatexCompatible(source);
+      expect(needsXelatexCompatibility(source), isTrue);
+      expect(result.removedPackages, ['fontspec']);
+      expect(result.removedOptions, ['bidi=basic']);
+      expect(result.removedCommands, 2);
+      expect(result.patchedItemize, isTrue);
+      expect(result.source, contains(r'\usepackage[english, provide=*]{babel}'));
+      expect(result.source, contains(r'\usepackage{enumitem}'));
+      expect(
+        result.source,
+        contains(r'\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt, parsep=0pt}'),
+      );
+      expect(result.source, isNot(contains(r'\babelprovide')));
+      expect(result.source, isNot(contains(r'\babelfont')));
+      expect(result.source, isNot(contains('bidi=basic')));
+      expect(result.source, contains(r'\begin{itemize}'));
+      expect(
+        result.summary,
+        'removed fontspec, removed babel bidi=basic, 2 font/language commands, mapped itemize bullets to math symbols',
+      );
+      expect(makePdfLatexCompatible(result.source).changed, isFalse);
+    });
+
     test('recognises missing Text Companion font failures used by default itemize labels', () {
       expect(
         isMissingTextCompanionFontFailure(
@@ -409,6 +446,119 @@ Body stays identical.
       );
       expect(result.status, 502);
       expect(result.body, contains('unreachable'));
+    });
+
+    test('falls back to a working OpenCode Go model on upstream 5xx', () async {
+      final requestedModels = <String>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requestedModels.add(body['model'] as String);
+        if (body['model'] == 'glm-5.3') {
+          return http.Response(
+            '{"code":"server_error","message":"Server Error"}',
+            500,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '{"model":"gpt-6-luna","choices":[{"message":{"content":"ok"}}]}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final result = await proxyOpenCodeGo(
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+        fallbackModels: ['gpt-6-luna', 'gpt-5.6-luna'],
+      );
+      expect(result.status, 200);
+      expect(result.model, 'gpt-6-luna');
+      expect(result.requestedModel, 'glm-5.3');
+      expect(result.fallback, isTrue);
+      expect(result.body, contains('"content":"ok"'));
+      expect(requestedModels, ['glm-5.3', 'gpt-6-luna']);
+    });
+
+    test('falls back when a China-hosted model is blocked but not on auth errors', () async {
+      final requestedModels = <String>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requestedModels.add(body['model'] as String);
+        if (body['model'] == 'deepseek-v4-pro') {
+          return http.Response(
+            '{"error":{"message":"This OpenCode Go model is hosted outside Europe and the United States."}}',
+            400,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{"choices":[{"message":{"content":"ok"}}]}', 200);
+      });
+      final blocked = await proxyOpenCodeGo(
+        payload: {
+          'model': 'deepseek-v4-pro',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+        fallbackModels: ['gpt-6-luna'],
+      );
+      expect(blocked.status, 200);
+      expect(blocked.fallback, isTrue);
+      expect(blocked.model, 'gpt-6-luna');
+      expect(requestedModels, ['deepseek-v4-pro', 'gpt-6-luna']);
+
+      final authCalls = <String>[];
+      final authClient = MockClient((request) async {
+        authCalls.add(jsonDecode(request.body)['model'] as String);
+        return http.Response('{"error":{"message":"Invalid credential"}}', 401);
+      });
+      final denied = await proxyOpenCodeGo(
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: authClient,
+        fallbackModels: ['gpt-6-luna'],
+      );
+      expect(denied.status, 401);
+      expect(denied.fallback, isFalse);
+      expect(authCalls, ['glm-5.3']);
+    });
+
+    test('exhausts the fallback chain and returns the last server error', () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls += 1;
+        return http.Response('{"code":"server_error","message":"Server Error"}', 500);
+      });
+      final result = await proxyOpenCodeGo(
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+        fallbackModels: ['gpt-6-luna', 'gpt-5.6-luna'],
+      );
+      expect(result.status, 500);
+      expect(result.fallback, isTrue);
+      expect(result.model, 'gpt-5.6-luna');
+      expect(result.requestedModel, 'glm-5.3');
+      expect(calls, 3);
+      expect(result.body, contains('Server Error'));
     });
 
     test('rejects oversized payloads', () async {

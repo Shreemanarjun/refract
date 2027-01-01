@@ -1297,6 +1297,8 @@ class _EditorPageState extends SignalState<EditorPage> {
       orElse: () => ChatThread(id: threadId, title: _chatTitle(prompt), createdAt: DateTime.now().toUtc()),
     );
     final settings = _controller.settings.value;
+    var usedModel = '';
+    var fallbackFrom = '';
     final compileError = _compileResult.value != null && !_compileResult.value!.success
         ? _compileResult.value!.error
         : null;
@@ -1318,6 +1320,10 @@ class _EditorPageState extends SignalState<EditorPage> {
           messages: messages,
           sessionId: thread.id,
           proxyOrigin: web.window.location.origin,
+          onModel: (model, fallback) {
+            usedModel = model;
+            if (fallback) fallbackFrom = settings.aiModel;
+          },
         );
         final parsed = parseAiResponse(content);
         reply = ChatMessage(
@@ -1327,6 +1333,8 @@ class _EditorPageState extends SignalState<EditorPage> {
           createdAt: DateTime.now().toUtc(),
           proposals: parsed.proposals,
           isLocal: false,
+          model: usedModel,
+          fallbackFrom: fallbackFrom,
         );
       } on AiServiceException catch (error) {
         reply = ChatMessage(
@@ -1394,6 +1402,9 @@ class _EditorPageState extends SignalState<EditorPage> {
         _scheduleSave(immediate: appliedCount > 0);
         _scheduleBroadcast();
         _scrollChatSoon();
+        if (fallbackFrom.isNotEmpty && reply.model.isNotEmpty) {
+          _controller.showToast('$fallbackFrom was unavailable — answered with ${reply.model}');
+        }
         if (appliedCount > 0) {
           Future.microtask(() => _syncEditorDom());
           _controller.showToast(
@@ -3028,7 +3039,8 @@ class _EditorPageState extends SignalState<EditorPage> {
         attributes: {'data-testid': 'chat-message-user'},
       );
     }
-    final label = message.isLocal ? 'Offline assistant' : settings.aiModel;
+    final label = message.isLocal ? 'Offline assistant' : (message.model.isNotEmpty ? message.model : settings.aiModel);
+    final fallback = message.fallbackFrom.isNotEmpty && message.fallbackFrom != message.model;
     return div(
       [
         div([
@@ -3038,6 +3050,15 @@ class _EditorPageState extends SignalState<EditorPage> {
           div([
             Component.text(label),
             if (message.isLocal) span([Component.text('NO KEY NEEDED')], classes: 'mini-badge'),
+            if (fallback)
+              span(
+                [Component.text('FALLBACK')],
+                classes: 'mini-badge',
+                attributes: {
+                  'data-testid': 'chat-model-fallback',
+                  'title': '${message.fallbackFrom} was unavailable; ${message.model} answered instead',
+                },
+              ),
           ], classes: 'msg-meta'),
           div([
             if (message.isError) const Icon('alert', size: 15),

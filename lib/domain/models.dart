@@ -218,6 +218,8 @@ class ChatMessage {
     this.proposals = const [],
     this.isError = false,
     this.isLocal = false,
+    this.model = '',
+    this.fallbackFrom = '',
   });
 
   final String id;
@@ -230,11 +232,23 @@ class ChatMessage {
   final bool isError;
   final bool isLocal;
 
+  /// The model that actually answered (empty for local/offline replies).
+  final String model;
+
+  /// Set when a fallback model answered after the selected model failed.
+  final String fallbackFrom;
+
   bool get isUser => role == 'user';
 
   bool get hasPendingProposals => proposals.any((p) => p.status == ProposalStatus.pending);
 
-  ChatMessage copyWith({String? text, List<EditProposal>? proposals, bool? isError}) => ChatMessage(
+  ChatMessage copyWith({
+    String? text,
+    List<EditProposal>? proposals,
+    bool? isError,
+    String? model,
+    String? fallbackFrom,
+  }) => ChatMessage(
     id: id,
     role: role,
     text: text ?? this.text,
@@ -242,6 +256,8 @@ class ChatMessage {
     proposals: proposals ?? this.proposals,
     isError: isError ?? this.isError,
     isLocal: isLocal,
+    model: model ?? this.model,
+    fallbackFrom: fallbackFrom ?? this.fallbackFrom,
   );
 
   Map<String, dynamic> toJson() => {
@@ -252,6 +268,8 @@ class ChatMessage {
     'proposals': proposals.map((p) => p.toJson()).toList(),
     'isError': isError,
     'isLocal': isLocal,
+    if (model.isNotEmpty) 'model': model,
+    if (fallbackFrom.isNotEmpty) 'fallbackFrom': fallbackFrom,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -265,6 +283,8 @@ class ChatMessage {
     ],
     isError: json['isError'] == true,
     isLocal: json['isLocal'] == true,
+    model: (json['model'] ?? '').toString(),
+    fallbackFrom: (json['fallbackFrom'] ?? '').toString(),
   );
 }
 

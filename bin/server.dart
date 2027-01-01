@@ -85,9 +85,17 @@ Future<DoxResponse> _proxy(DoxRequest req) async {
     authorization: req.header('authorization'),
     sessionHeader: req.header('x-opencode-session'),
   );
-  return DoxResponse(
+  final response = DoxResponse(
     result.body,
   ).statusCode(result.status).header('content-type', result.contentType).header('cache-control', 'no-store');
+  if (result.model.isNotEmpty) {
+    response.header('x-refract-model', result.model);
+    if (result.fallback) {
+      response.header('x-refract-fallback', 'true');
+      response.header('x-refract-requested-model', result.requestedModel);
+    }
+  }
+  return response;
 }
 
 String _appKey() {

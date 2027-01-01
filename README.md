@@ -13,7 +13,7 @@
 - **Multi-file projects.** A file tree with folders, a main-file picker, rename/delete, binary uploads, syntax highlighting, line numbers, autocomplete for commands/citations/labels, a snippet palette, and LaTeX-aware word counts. Every edit autosaves continuously, with multilevel **Undo/Redo** (`Ctrl/⌘+Z`, `Ctrl/Shift/⌘+Z`, toolbar buttons) covering typing, file operations, AI edits, and restores. Projects export/import as `.zip`.
 - **Five start-ready templates.** Blank article, full research paper (figure, table, math, BibTeX), two-column paper, cover letter, and problem set — plus a multi-file demo paper. Every template compiles.
 - **AI with approval or auto-apply.** Proofread, fix compile errors, outline, draft, and refactor with full project context. Three provider integrations ship in Settings:
-  - **OpenCode Go** — `glm-5.3`, `kimi-k3.1-pro`, `deepseek-v4-pro`, and other models from a Go subscription, relayed by the Dart server proxy so the required `x-opencode-session` header and CORS work.
+  - **OpenCode Go** — `gpt-6-luna`, `gpt-5.6-luna`, `gemini-4-argon`, `qwen3.8-max`, and other models from a Go subscription, relayed by the Dart server proxy so the required `x-opencode-session` header and CORS work. If a selected model returns a transient upstream 5xx (OpenCode Go's `server_error`), the proxy automatically retries with a healthy fallback model and the chat labels the fallback.
   - **ChatGPT** — OpenAI API models (`gpt-6.3-astra`, `gpt-6.2-sol`, …) via Chat Completions.
   - **Claude** — Anthropic Messages API models (`claude-sonnet-5-6`, `claude-opus-5-6`, …) with the direct-browser header.
   - **Live model lists** — each provider has a **Fetch models** button that calls its models endpoint and fills a live dropdown (manual model IDs still accepted).
@@ -116,7 +116,7 @@ Open **Settings** (gear icon) in the workspace and pick a provider card:
 
 | Provider | Endpoint | Auth | Notes |
 | --- | --- | --- | --- |
-| **OpenCode Go** | `https://opencode.ai/inference/go/openai/v1/chat/completions` via `/api/ai/opencode-go` | `Authorization: Bearer oc_…` | Served by the Dart Dox server; request carries a stable `x-opencode-session: ses_<threadId>`. Model list is fetched directly from `https://opencode.ai/inference/go/v1/models` (chat models only). |
+| **OpenCode Go** | `https://opencode.ai/inference/go/openai/v1/chat/completions` via `/api/ai/opencode-go` | `Authorization: Bearer oc_…` | Served by the Dart Dox server; request carries a stable `x-opencode-session: ses_<threadId>`. Model list is fetched directly from `https://opencode.ai/inference/go/v1/models` (chat models only). Transient 5xx responses fall back automatically to a working model. |
 | **ChatGPT** | `https://api.openai.com/v1/chat/completions` (editable) | `Authorization: Bearer sk-…` | ChatGPT subscriptions are not API keys; create an OpenAI platform key. |
 | **Claude** | `https://api.anthropic.com/v1/messages` (editable) | `x-api-key` | Sends `anthropic-version: 2026-10-21` and `anthropic-dangerous-direct-browser-access: true`. |
 
