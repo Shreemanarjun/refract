@@ -71,7 +71,7 @@ DoxResponse _methodNotAllowed(DoxRequest req) => _jsonResponse(
   headers: {'allow': 'POST'},
 );
 
-Future<DoxResponse> _proxy(DoxRequest req) async {
+Future<dynamic> _proxy(DoxRequest req) async {
   Map<String, dynamic> payload;
   try {
     payload = req.body;
@@ -85,20 +85,55 @@ Future<DoxResponse> _proxy(DoxRequest req) async {
     authorization: req.header('authorization'),
     sessionHeader: req.header('x-opencode-session'),
   );
-  final response = DoxResponse(
-    result.stream ?? result.body,
-  ).statusCode(result.status).header('content-type', result.contentType).header('cache-control', 'no-store');
-  if (result.stream != null) {
-    response.header('x-accel-buffering', 'no');
+  if (result.stream == null) {
+    final response = DoxResponse(
+      result.body,
+    ).statusCode(result.status).header('content-type', result.contentType).header('cache-control', 'no-store');
+    if (result.model.isNotEmpty) {
+      response.header('x-refract-model', result.model);
+      if (result.fallback) {
+        response.header('x-refract-fallback', 'true');
+        response.header('x-refract-requested-model', result.requestedModel);
+      }
+    }
+    return response;
   }
+
+  // DoxResponse streamed bodies only start sending once 64 KiB accumulate on
+  // the native server, which stalls small SSE streams until they finish. Take
+  // over the HttpResponse so headers go out immediately and every upstream
+  // chunk is flushed as it arrives.
+  req.takeOverResponse();
+  final res = req.httpRequest.response;
+  res.statusCode = result.status;
+  res.headers.set('content-type', result.contentType);
+  res.headers.set('cache-control', 'no-store');
+  res.headers.set('x-accel-buffering', 'no');
   if (result.model.isNotEmpty) {
-    response.header('x-refract-model', result.model);
+    res.headers.set('x-refract-model', result.model);
     if (result.fallback) {
-      response.header('x-refract-fallback', 'true');
-      response.header('x-refract-requested-model', result.requestedModel);
+      res.headers.set('x-refract-fallback', 'true');
+      res.headers.set('x-refract-requested-model', result.requestedModel);
     }
   }
-  return response;
+  res.bufferOutput = false;
+  try {
+    await res.flush();
+  } catch (_) {
+    // The client may already be gone; addStream/close below settle cleanup.
+  }
+  try {
+    await res.addStream(result.stream!);
+  } catch (_) {
+    // Upstream broke mid-stream: end the response so the client can offer Retry.
+  } finally {
+    try {
+      await res.close();
+    } catch (_) {
+      // Client disconnected.
+    }
+  }
+  return null;
 }
 
 String _appKey() {
