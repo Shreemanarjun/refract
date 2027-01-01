@@ -8,14 +8,10 @@ pubspec_overrides.yaml
 node_modules/
 tool/compiler/node_modules/
 
-# Netlify
-.netlify/
-netlify/state.json
-
 # Local
+public/
 .env
 .env.*
-public
 *.log
 .DS_Store
 .idea/

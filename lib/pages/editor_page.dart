@@ -14,6 +14,7 @@ import '../components/modal_shell.dart';
 import '../components/ui_helpers.dart';
 import '../domain/ai_prompt.dart';
 import '../domain/bibtex.dart';
+import '../domain/edit_history.dart';
 import '../domain/edit_proposals.dart';
 import '../domain/file_utils.dart';
 import '../domain/highlight.dart';
@@ -168,7 +169,7 @@ class _EditorPageState extends SignalState<EditorPage> {
     _broadcastTimer?.cancel();
     _presenceTimer?.cancel();
     if (_saving.value == 'saving' && _project.value != null) {
-      _controller.saveProjectSilently(_project.value!);
+      unawaited(_controller.saveProjectSilently(_project.value!));
     }
     final channel = _channel;
     _channel = null;
@@ -205,21 +206,26 @@ class _EditorPageState extends SignalState<EditorPage> {
     _scheduleBroadcast();
   }
 
+  int _saveGeneration = 0;
+
   void _scheduleSave({bool immediate = false}) {
     _saveTimer?.cancel();
+    final generation = ++_saveGeneration;
     if (immediate) {
-      _saveNow();
+      unawaited(_saveNow(generation));
       return;
     }
-    _saveTimer = Timer(const Duration(milliseconds: 420), _saveNow);
+    _saveTimer = Timer(const Duration(milliseconds: 380), () {
+      unawaited(_saveNow(generation));
+    });
   }
 
-  void _saveNow() {
+  Future<void> _saveNow(int generation) async {
     _saveTimer?.cancel();
     final project = _project.value;
     if (project == null || !mounted) return;
-    final ok = _controller.saveProjectSilently(project);
-    if (!mounted) return;
+    final ok = await _controller.saveProjectSilently(project);
+    if (!mounted || generation != _saveGeneration) return;
     _update(() {
       _saving.value = ok ? 'saved' : 'error';
     });
@@ -336,7 +342,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       _symbolsOpen.value = false;
       _saving.value = 'saved';
     });
-    _controller.saveProjectSilently(remote);
+    unawaited(_controller.saveProjectSilently(remote));
     Future.microtask(() {
       _syncEditorDom();
       _syncThreadSelect();
@@ -409,7 +415,8 @@ class _EditorPageState extends SignalState<EditorPage> {
     final cursor = area?.selectionStart ?? value.length;
     _cursor = cursor;
     final completion = _completionFor(value, cursor);
-    final next = project.copyWith(
+    final base = pushUndo(project, label: 'Edit ${file.path}', key: 'type:${file.path}');
+    final next = base.copyWith(
       files: {
         ...project.files,
         file.path: file.copyWith(content: value),
@@ -438,6 +445,21 @@ class _EditorPageState extends SignalState<EditorPage> {
 
   void _handleEditorKeyDown(web.KeyboardEvent event) {
     final key = event.key;
+    final mod = event.metaKey || event.ctrlKey;
+    if (mod && key.toLowerCase() == 'z') {
+      event.preventDefault();
+      if (event.shiftKey) {
+        _redoEdit();
+      } else {
+        _undoEdit();
+      }
+      return;
+    }
+    if (mod && key.toLowerCase() == 'y') {
+      event.preventDefault();
+      _redoEdit();
+      return;
+    }
     final completion = _completion.value;
     if (completion != null && completion.items.isNotEmpty) {
       if (key == 'ArrowDown') {
@@ -491,9 +513,10 @@ class _EditorPageState extends SignalState<EditorPage> {
     area.focus();
     _cursor = edit.cursor;
     _syncEditorScrollFrom(area);
-    final next = project.copyWith(
+    final base = pushUndo(project, label: 'Insert into ${file.path}');
+    final next = base.copyWith(
       files: {
-        ...project.files,
+        ...base.files,
         file.path: file.copyWith(content: edit.source),
       },
       updatedAt: DateTime.now().toUtc(),
@@ -522,9 +545,10 @@ class _EditorPageState extends SignalState<EditorPage> {
     area.focus();
     _cursor = edit.cursor;
     _syncEditorScrollFrom(area);
-    final next = project.copyWith(
+    final base = pushUndo(project, label: 'Insert into ${file.path}');
+    final next = base.copyWith(
       files: {
-        ...project.files,
+        ...base.files,
         file.path: file.copyWith(content: edit.source),
       },
       updatedAt: DateTime.now().toUtc(),
@@ -615,6 +639,11 @@ class _EditorPageState extends SignalState<EditorPage> {
     input.value = '';
     if (!mounted) return;
     if (added.isNotEmpty) {
+      final historyBase = pushUndo(
+        project,
+        label: added.length == 1 ? 'Upload ${added.first}' : 'Upload ${added.length} files',
+      );
+      next = historyBase.copyWith(files: next.files, updatedAt: DateTime.now().toUtc());
       _commit(next);
       _afterFileChange(newPath: added.first);
       _controller.showToast(added.length == 1 ? 'Added ${added.first}' : 'Added ${added.length} files');
@@ -681,9 +710,10 @@ class _EditorPageState extends SignalState<EditorPage> {
       _update(() => _modalError.value = 'This project already has the maximum number of files.');
       return;
     }
-    final next = project.copyWith(
+    final base = pushUndo(project, label: 'New file $raw');
+    final next = base.copyWith(
       files: {
-        ...project.files,
+        ...base.files,
         raw: ProjectFile(path: raw, content: ''),
       },
       updatedAt: DateTime.now().toUtc(),
@@ -726,7 +756,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       }
     }
     final comments = project.comments.map((c) => c.filePath == oldPath ? c.copyWith(filePath: raw) : c).toList();
-    final next = project.copyWith(
+    final next = pushUndo(project, label: 'Rename $oldPath').copyWith(
       files: files,
       mainFile: project.mainFile == oldPath ? raw : project.mainFile,
       comments: comments,
@@ -766,7 +796,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       return;
     }
     final comments = project.comments.where((c) => c.filePath != target).toList();
-    final next = project.copyWith(
+    final next = pushUndo(project, label: 'Delete $target').copyWith(
       files: files,
       mainFile: newMain,
       comments: comments,
@@ -787,7 +817,12 @@ class _EditorPageState extends SignalState<EditorPage> {
     final file = project?.files[path];
     if (project == null || file == null || file.isBinary || !file.path.isTexFile) return;
     if (project.mainFile == path) return;
-    _commit(project.copyWith(mainFile: path, updatedAt: DateTime.now().toUtc()));
+    _commit(
+      pushUndo(
+        project,
+        label: 'Set main file ${file.path.baseName}',
+      ).copyWith(mainFile: path, updatedAt: DateTime.now().toUtc()),
+    );
     _controller.showToast('${file.path.baseName} is now the main file');
   }
 
@@ -821,7 +856,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       files: Map<String, ProjectFile>.from(project.files),
       mainFile: project.mainFile,
     );
-    final next = project.copyWith(
+    final next = pushUndo(project, label: 'Restore ${version.label}').copyWith(
       files: Map<String, ProjectFile>.from(version.files),
       mainFile: version.mainFile,
       versions: [...project.versions, safety],
@@ -1093,7 +1128,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       return;
     }
     final entry = bibEntryForPaper(paper, taken: projectCitationKeys(project));
-    var next = appendBibEntries(project, [entry]);
+    var next = appendBibEntries(pushUndo(project, label: 'Add reference ${entry.key}'), [entry]);
     var citeInserted = false;
     final active = next.file(_activeFile.value);
     if (cite && active != null && !active.isBinary && active.path.isTexFile) {
@@ -1292,6 +1327,7 @@ class _EditorPageState extends SignalState<EditorPage> {
         final failures = <String>[];
         var appliedCount = 0;
         if (_controller.settings.value.autoApplyAiEdits && reply.proposals.isNotEmpty) {
+          nextProject = pushUndo(nextProject, label: 'AI live edit');
           for (final proposal in reply.proposals) {
             final result = applyProposal(nextProject, proposal.id);
             if (result.ok) {
@@ -1333,10 +1369,43 @@ class _EditorPageState extends SignalState<EditorPage> {
     }
   }
 
+  void _restoreFromHistory(HistoryResult result, {required bool undoing}) {
+    if (!result.ok) {
+      _controller.showToast(result.error ?? 'History action failed.', kind: 'error');
+      return;
+    }
+    final next = result.project;
+    final active = _activeFile.value;
+    final nextActive = active != null && next.files.containsKey(active) ? active : _initialFile(next);
+    _update(() {
+      _project.value = next;
+      _activeFile.value = nextActive;
+      _completion.value = null;
+      _symbolsOpen.value = false;
+      _saving.value = 'saving';
+    });
+    _scheduleSave(immediate: true);
+    _scheduleBroadcast();
+    Future.microtask(() => _syncEditorDom());
+    _controller.showToast('${undoing ? 'Undid' : 'Redid'}: ${result.label ?? 'edit'}');
+  }
+
+  void _undoEdit() {
+    final project = _project.value;
+    if (project == null) return;
+    _restoreFromHistory(undoProject(project), undoing: true);
+  }
+
+  void _redoEdit() {
+    final project = _project.value;
+    if (project == null) return;
+    _restoreFromHistory(redoProject(project), undoing: false);
+  }
+
   void _applyProposal(String proposalId) {
     final project = _project.value;
     if (project == null) return;
-    final result = applyProposal(project, proposalId);
+    final result = applyProposal(pushUndo(project, label: 'AI edit'), proposalId);
     if (!result.ok) {
       _controller.showToast(result.error!, kind: 'error');
       return;
@@ -1394,7 +1463,26 @@ class _EditorPageState extends SignalState<EditorPage> {
       final mod = event.metaKey || event.ctrlKey;
       if (!mod || event.altKey) return;
       final key = event.key.toLowerCase();
-      if (key == 's' && !event.shiftKey) {
+      final active = web.document.activeElement;
+      final tag = active?.tagName ?? '';
+      final typing =
+          tag == 'TEXTAREA' ||
+          tag == 'INPUT' ||
+          tag == 'SELECT' ||
+          (active is web.HTMLElement && active.isContentEditable);
+      if (key == 'z' && !typing) {
+        if (_modal.value != null || _controller.settingsOpen.value) return;
+        event.preventDefault();
+        if (event.shiftKey) {
+          _redoEdit();
+        } else {
+          _undoEdit();
+        }
+      } else if (key == 'y' && !typing) {
+        if (_modal.value != null || _controller.settingsOpen.value) return;
+        event.preventDefault();
+        _redoEdit();
+      } else if (key == 's' && !event.shiftKey) {
         if (_modal.value != null || _controller.settingsOpen.value) return;
         event.preventDefault();
         _createSnapshot();
@@ -2271,6 +2359,23 @@ class _EditorPageState extends SignalState<EditorPage> {
     final words = countLatexWords(file.content);
     return div([
       div([
+        _toolButton(
+          '',
+          'Undo (Ctrl/⌘+Z)',
+          'editor-undo',
+          _undoEdit,
+          iconName: 'undo',
+          enabled: _project.value?.canUndo ?? false,
+        ),
+        _toolButton(
+          '',
+          'Redo (Ctrl/Shift/⌘+Z)',
+          'editor-redo',
+          _redoEdit,
+          iconName: 'redo',
+          enabled: _project.value?.canRedo ?? false,
+        ),
+        span([], classes: 'toolbar-divider'),
         _toolButton('B', 'Bold', 'toolbar-bold', () => _insertSnippet(snippetById['textbf']!.template)),
         _toolButton('I', 'Italic', 'toolbar-italic', () => _insertSnippet(snippetById['emph']!.template)),
         _toolButton('§', 'Section heading', 'toolbar-section', () => _insertSnippet(snippetById['section']!.template)),
@@ -2300,12 +2405,25 @@ class _EditorPageState extends SignalState<EditorPage> {
     ], classes: 'editor-toolbar');
   }
 
-  Component _toolButton(String label, String title, String testId, VoidCallback onClick) {
+  Component _toolButton(
+    String label,
+    String title,
+    String testId,
+    VoidCallback onClick, {
+    String? iconName,
+    bool enabled = true,
+  }) {
     return button(
-      [Component.text(label)],
+      [if (iconName != null) Icon(iconName, size: 14) else Component.text(label)],
       classes: 'tool-btn',
-      attributes: {'type': 'button', 'title': title, 'aria-label': title, 'data-testid': testId},
-      onClick: onClick,
+      attributes: {
+        'type': 'button',
+        'title': title,
+        'aria-label': title,
+        'data-testid': testId,
+        if (!enabled) 'disabled': 'disabled',
+      },
+      onClick: enabled ? onClick : null,
     );
   }
 
@@ -2472,6 +2590,15 @@ class _EditorPageState extends SignalState<EditorPage> {
             ],
           ], classes: 'preview-actions'),
         ], classes: 'preview-header'),
+        if (!_compiling.value && compile != null && compile.success && compile.warning.isNotEmpty)
+          div(
+            [
+              const Icon('info', size: 15),
+              span([Component.text(compile.warning)]),
+            ],
+            classes: 'compile-warning',
+            attributes: {'role': 'status', 'data-testid': 'compile-warning'},
+          ),
         div([
           if (_compiling.value)
             div(
@@ -2791,6 +2918,14 @@ class _EditorPageState extends SignalState<EditorPage> {
               const Icon('lock', size: 12),
               Component.text('Using ${settings.provider.label} · ${settings.aiModel} · key stays on this device'),
             ], classes: 'ai-connect-note'),
+          div(
+            [
+              const Icon('shield', size: 11),
+              Component.text('AI chats encrypted on this device (AES-256-GCM)'),
+            ],
+            classes: 'ai-vault-note',
+            attributes: {'data-testid': 'chat-encryption-note'},
+          ),
         ], classes: 'ai-composer'),
       ],
       classes: 'ai-panel',

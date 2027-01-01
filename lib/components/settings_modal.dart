@@ -149,7 +149,7 @@ class _SettingsModalState extends SignalState<SettingsModal> {
     setInputValue('settings-ai-model', id);
   }
 
-  void _save() {
+  Future<void> _save() async {
     final preset = _preset;
     final author = _author.value.trim().isEmpty ? 'Researcher' : _author.value.trim();
     final baseUrl = preset.baseUrlEditable
@@ -162,7 +162,7 @@ class _SettingsModalState extends SignalState<SettingsModal> {
       _error.value = 'Enter a valid http(s) base URL, such as https://api.openai.com/v1.';
       return;
     }
-    _controller.updateSettings(
+    await _controller.updateSettings(
       AppSettings(
         theme: _theme.value,
         authorName: author,
@@ -171,8 +171,10 @@ class _SettingsModalState extends SignalState<SettingsModal> {
         aiModel: model,
         aiApiKey: key,
         compileEngine: _engine.value,
+        autoApplyAiEdits: _controller.settings.value.autoApplyAiEdits,
       ),
     );
+    if (!mounted) return;
     _controller.closeSettings();
     _controller.showToast('Settings saved');
   }
@@ -250,7 +252,7 @@ class _SettingsModalState extends SignalState<SettingsModal> {
             select(
               [
                 option(
-                  [Component.text('Auto-detect (pdfLaTeX, or XeLaTeX for fontspec)')],
+                  [Component.text('Auto — pdfLaTeX, with a compatibility shim for XeLaTeX-only documents')],
                   value: 'auto',
                   selected: engine == 'auto',
                 ),
@@ -265,7 +267,9 @@ class _SettingsModalState extends SignalState<SettingsModal> {
               },
             ),
             span([
-              Component.text('Auto works for almost every paper and picks XeLaTeX when custom fonts are requested.'),
+              Component.text(
+                'pdfLaTeX compiles almost any LaTeX. XeLaTeX-only documents (fontspec, unicode-math, Unicode symbols) are adapted automatically; if XeLaTeX is picked explicitly and cannot start, Refract falls back to pdfLaTeX.',
+              ),
             ], classes: 'field-hint'),
           ], classes: 'field'),
         ], classes: 'settings-section'),
@@ -440,7 +444,9 @@ class _SettingsModalState extends SignalState<SettingsModal> {
             [const Icon('check', size: 15), Component.text('Save settings')],
             classes: 'btn btn-primary',
             attributes: {'type': 'button', 'data-testid': 'settings-save'},
-            onClick: _save,
+            onClick: () {
+              unawaited(_save());
+            },
           ),
         ], classes: 'modal-actions'),
       ],

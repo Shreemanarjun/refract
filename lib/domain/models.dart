@@ -400,6 +400,55 @@ class ProjectVersion {
   }
 }
 
+class EditSnapshot {
+  const EditSnapshot({
+    required this.id,
+    required this.label,
+    required this.createdAt,
+    required this.files,
+    required this.mainFile,
+    this.key = '',
+  });
+
+  final String id;
+  final String label;
+  final DateTime createdAt;
+  final Map<String, ProjectFile> files;
+  final String mainFile;
+
+  /// Coalescing key for bursts of typing; empty for discrete actions.
+  final String key;
+
+  int get approxBytes => files.values.fold<int>(0, (sum, file) => sum + file.content.length);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'createdAt': createdAt.toIso8601String(),
+    'mainFile': mainFile,
+    'key': key,
+    'files': files.values.map((f) => f.toJson()).toList(),
+  };
+
+  factory EditSnapshot.fromJson(Map<String, dynamic> json) {
+    final files = <String, ProjectFile>{};
+    for (final raw in (json['files'] as List? ?? const [])) {
+      if (raw is Map) {
+        final file = ProjectFile.fromJson(Map<String, dynamic>.from(raw));
+        files[file.path] = file;
+      }
+    }
+    return EditSnapshot(
+      id: (json['id'] ?? newId('h')).toString(),
+      label: (json['label'] ?? 'Edit').toString(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now().toUtc(),
+      files: files,
+      mainFile: (json['mainFile'] ?? files.keys.firstOrNull ?? 'main.tex').toString(),
+      key: (json['key'] ?? '').toString(),
+    );
+  }
+}
+
 class Project {
   const Project({
     required this.id,
@@ -412,6 +461,8 @@ class Project {
     this.threads = const [],
     this.comments = const [],
     this.versions = const [],
+    this.undoHistory = const [],
+    this.redoHistory = const [],
   });
 
   final String id;
@@ -424,6 +475,16 @@ class Project {
   final List<ChatThread> threads;
   final List<ProjectComment> comments;
   final List<ProjectVersion> versions;
+  final List<EditSnapshot> undoHistory;
+  final List<EditSnapshot> redoHistory;
+
+  bool get canUndo => undoHistory.isNotEmpty;
+
+  bool get canRedo => redoHistory.isNotEmpty;
+
+  String? get nextUndoLabel => undoHistory.isEmpty ? null : undoHistory.last.label;
+
+  String? get nextRedoLabel => redoHistory.isEmpty ? null : redoHistory.last.label;
 
   List<ProjectFile> get sortedFiles {
     final list = files.values.toList();
@@ -458,6 +519,8 @@ class Project {
     List<ChatThread>? threads,
     List<ProjectComment>? comments,
     List<ProjectVersion>? versions,
+    List<EditSnapshot>? undoHistory,
+    List<EditSnapshot>? redoHistory,
   }) => Project(
     id: id,
     name: name ?? this.name,
@@ -469,6 +532,8 @@ class Project {
     threads: threads ?? this.threads,
     comments: comments ?? this.comments,
     versions: versions ?? this.versions,
+    undoHistory: undoHistory ?? this.undoHistory,
+    redoHistory: redoHistory ?? this.redoHistory,
   );
 
   Map<String, dynamic> toJson() => {
@@ -482,6 +547,8 @@ class Project {
     'threads': threads.map((t) => t.toJson()).toList(),
     'comments': comments.map((c) => c.toJson()).toList(),
     'versions': versions.map((v) => v.toJson()).toList(),
+    'undoHistory': undoHistory.map((h) => h.toJson()).toList(),
+    'redoHistory': redoHistory.map((h) => h.toJson()).toList(),
   };
 
   factory Project.fromJson(Map<String, dynamic> json) {
@@ -517,6 +584,14 @@ class Project {
       versions: [
         for (final raw in (json['versions'] as List? ?? const []))
           if (raw is Map) ProjectVersion.fromJson(Map<String, dynamic>.from(raw)),
+      ],
+      undoHistory: [
+        for (final raw in (json['undoHistory'] as List? ?? const []))
+          if (raw is Map) EditSnapshot.fromJson(Map<String, dynamic>.from(raw)),
+      ],
+      redoHistory: [
+        for (final raw in (json['redoHistory'] as List? ?? const []))
+          if (raw is Map) EditSnapshot.fromJson(Map<String, dynamic>.from(raw)),
       ],
     );
   }

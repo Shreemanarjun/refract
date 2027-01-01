@@ -20,10 +20,6 @@ jobs:
         with:
           sdk: 3.13.7
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - name: Resolve Dart dependencies
         run: dart pub get
 
@@ -32,9 +28,6 @@ jobs:
 
       - name: Domain and service unit tests
         run: dart test
-
-      - name: OpenCode Go proxy tests
-        run: node --test netlify/functions/opencode-go-ai.test.mjs
 
       - name: Install Jaspr CLI
         run: dart pub global activate jaspr_cli 0.23.4

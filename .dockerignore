@@ -4,10 +4,8 @@
 build
 node_modules
 tool/compiler/node_modules
-netlify/state.json
-.netlify
-.env
-.env.*
+docs/qa
+test
+tool
 *.log
 .DS_Store
-docs/qa

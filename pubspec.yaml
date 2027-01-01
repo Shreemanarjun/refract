@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   archive: ^4.0.7
+  dox_core: ^3.3.3
   http: ^1.6.0
   jaspr: ^0.23.4
   signals_core: ^7.0.0

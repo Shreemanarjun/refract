@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
+import 'components/brand.dart';
 import 'components/icon.dart';
 import 'components/settings_modal.dart';
 import 'pages/editor_page.dart';
@@ -22,11 +25,12 @@ class _AppState extends SignalState<App> {
 
   @override
   void initSignalState() {
-    _controller.init();
+    unawaited(_controller.init());
   }
 
   @override
   void trackSignals() {
+    _controller.ready.value;
     _controller.route.value;
     _controller.settings.value;
     _controller.settingsOpen.value;
@@ -42,6 +46,12 @@ class _AppState extends SignalState<App> {
   @override
   Component build(BuildContext context) {
     final controller = _controller;
+    if (!controller.ready.value) {
+      return div(classes: 'app-boot', [
+        const RefractMark(size: 44),
+        p([Component.text('Unlocking your encrypted workspace…')]),
+      ]);
+    }
     final route = controller.route.value;
     final settings = controller.settings.value;
     Component page;
