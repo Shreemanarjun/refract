@@ -2004,8 +2004,8 @@
 
 .landing-tpl-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
   margin-top: clamp(34px, 4vw, 52px);
 }
 
@@ -2048,6 +2048,11 @@
 .landing-tpl-blank {
   --accent: var(--rose);
   --accent-ink: var(--landing-rose-ink);
+}
+
+.landing-tpl-resume {
+  --accent: #1e3a5f;
+  --accent-ink: #1e3a5f;
 }
 
 .landing-tpl:hover,

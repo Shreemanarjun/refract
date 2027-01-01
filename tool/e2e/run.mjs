@@ -210,7 +210,7 @@ test('Projects: create, duplicate, search, export/import zip, delete, templates'
   const { page, context } = await newPage();
   await gotoProjects(page);
   assert.equal(await page.locator('[data-testid="project-card"]').count(), 1);
-  assert.equal(await page.locator('.template-card').count(), 5);
+  assert.equal(await page.locator('.template-card').count(), 6);
 
   await page.locator('[data-testid="project-card"]').first().locator('[data-testid="project-duplicate"]').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="project-card"]').length === 2);
@@ -275,7 +275,7 @@ test('Projects: create, duplicate, search, export/import zip, delete, templates'
 test('Templates: every gallery template compiles to a real PDF', async () => {
   const { page, context } = await newPage();
   const compiled = [];
-  for (const id of ['blank', 'research', 'two-column', 'letter', 'problemset']) {
+  for (const id of ['blank', 'research', 'two-column', 'letter', 'problemset', 'resume']) {
     await useTemplate(page, id);
     assert.equal(await page.locator('[data-testid="compile-error"]').count(), 0);
     const ok = await compileAndWait(page);

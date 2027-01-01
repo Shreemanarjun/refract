@@ -188,8 +188,8 @@ void main() {
   });
 
   group('Templates and seed', () {
-    test('ship five gallery templates plus the demo seed', () {
-      expect(projectTemplates.map((t) => t.id), ['blank', 'research', 'two-column', 'letter', 'problemset']);
+    test('ship six gallery templates plus the demo seed', () {
+      expect(projectTemplates.map((t) => t.id), ['blank', 'research', 'two-column', 'letter', 'problemset', 'resume']);
       expect(templateById('sample')!.id, 'sample');
       expect(templateById('nope'), isNull);
       for (final template in [...projectTemplates, samplePaperTemplate]) {

@@ -605,7 +605,7 @@ class _Templates extends StatelessComponent {
         _SectionHeader(
           eyebrow: 'Start from a template',
           title: [
-            Component.text('Five documents, '),
+            Component.text('Six documents, '),
             em([Component.text('ready on line one.')]),
           ],
           lead:
@@ -769,6 +769,25 @@ List<Component> _sheetChildren(String id) {
             _sbar(56),
           ]),
         ]),
+      ];
+    case 'resume':
+      return [
+        div(classes: 'landing-sheet-center', [
+          _sbar(52, 'landing-sb-head'),
+          _sbar(72, 'landing-sb-faint'),
+        ]),
+        span(classes: 'landing-sheet-rule', []),
+        _sbar(100),
+        _sbar(88),
+        span(classes: 'landing-sheet-rule', []),
+        _sbar(70, 'landing-sb-head'),
+        _sbar(96),
+        _sbar(84),
+        _sbar(66),
+        span(classes: 'landing-sheet-rule', []),
+        _sbar(64, 'landing-sb-head'),
+        _sbar(94),
+        _sbar(78),
       ];
     default:
       return [
@@ -1308,7 +1327,7 @@ const _features = <_Feature>[
     'teal',
     'Multi-file projects, images and BibTeX',
     'Organize chapters in folders, choose any file as the main document, upload figures, and let BibTeX resolve '
-        'citations at compile time. Five templates cover papers, letters, and problem sets from the first minute.',
+        'citations at compile time. Six templates cover papers, letters, problem sets, and ATS resumes from the first minute.',
     'Folders · Figures · .bib files · Templates',
   ),
   _Feature(
@@ -1348,7 +1367,7 @@ const _steps = <_Step>[
     'violet',
     'Start',
     'Create or import',
-    'Pick one of five start-ready templates, or bring an existing project in as a .zip. Your files open in a '
+    'Pick one of six start-ready templates, or bring an existing project in as a .zip. Your files open in a '
         'multi-file tree with the main document already selected.',
     'import',
   ),
@@ -1405,6 +1424,12 @@ const _templates = <_Template>[
     'Problem set',
     'Teaching',
     'Numbered problems with worked solutions, theorem environments, and display math.',
+  ),
+  _Template(
+    'resume',
+    'ATS resume',
+    '100/100 ATS',
+    'Single-column, hyphen-free, icon-free resume with Unicode glyph mapping and live ATS scoring.',
   ),
   _Template(
     'blank',

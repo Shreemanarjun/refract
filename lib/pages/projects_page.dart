@@ -474,6 +474,8 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
         return 'tile-coral';
       case 'problemset':
         return 'tile-amber';
+      case 'resume':
+        return 'tile-rose';
       case 'shared':
         return 'tile-rose';
       case 'imported':
@@ -537,6 +539,14 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
               if (template.id == 'research' || template.id == 'sample')
                 const Component.element(tag: 'div', classes: 'tp-figure'),
               if (template.id == 'problemset') const Component.element(tag: 'div', classes: 'tp-eq'),
+              if (template.id == 'resume') ...[
+                const Component.element(tag: 'div', classes: 'tp-rule'),
+                const Component.element(tag: 'div', classes: 'tp-line w-90'),
+                const Component.element(tag: 'div', classes: 'tp-line w-80'),
+                const Component.element(tag: 'div', classes: 'tp-rule'),
+                const Component.element(tag: 'div', classes: 'tp-line w-75'),
+                const Component.element(tag: 'div', classes: 'tp-line w-85'),
+              ],
               const Component.element(tag: 'div', classes: 'tp-line w-80'),
               const Component.element(tag: 'div', classes: 'tp-line w-60'),
             ],

@@ -15,6 +15,7 @@ import '../components/ui_helpers.dart';
 import '../components/version_badge.dart';
 import '../domain/ai_prompt.dart';
 import '../domain/ai_stream.dart';
+import '../domain/ats_check.dart';
 import '../domain/bibtex.dart';
 import '../domain/compile_diagnostics.dart';
 import '../domain/edit_history.dart';
@@ -2020,6 +2021,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       (icon: 'layers', label: 'Outline', testId: 'sidebar-tab-outline', badge: 0),
       (icon: 'book', label: 'Sources', testId: 'sidebar-tab-sources', badge: 0),
       (icon: 'message', label: 'Notes', testId: 'sidebar-tab-comments', badge: project.openComments),
+      (icon: 'shield', label: 'ATS', testId: 'sidebar-tab-ats', badge: 0),
     ];
     return aside(
       classes: 'sidebar',
@@ -2061,6 +2063,7 @@ class _EditorPageState extends SignalState<EditorPage> {
           if (_sidebarTab.value == 1) _outlinePanel(project),
           if (_sidebarTab.value == 2) _sourcesPanel(project),
           if (_sidebarTab.value == 3) _commentsPanel(project),
+          if (_sidebarTab.value == 4) _atsPanel(project),
         ]),
       ],
     );
@@ -2532,6 +2535,96 @@ class _EditorPageState extends SignalState<EditorPage> {
             onClick: () => _deleteComment(comment.id),
             [const Icon('trash', size: 13)],
           ),
+        ]),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build: ATS score panel
+  // ---------------------------------------------------------------------------
+
+  Component _atsPanel(Project project) {
+    final active = _activeFileObj;
+    final target = (active != null && !active.isBinary && active.path.isTexFile)
+        ? active
+        : project.file(project.mainFile);
+    if (target == null || target.isBinary) {
+      return div(classes: 'sidebar-empty', [
+        const Icon('shield', size: 22),
+        p([Component.text('Open a .tex file to run the ATS score check.')]),
+      ]);
+    }
+    final report = evaluateResumeAts(target.content);
+    final pct = report.percentage;
+    final tone = pct >= 90
+        ? 'good'
+        : pct >= 70
+        ? 'warn'
+        : 'fail';
+    return div(
+      classes: 'ats-panel',
+      attributes: {'data-testid': 'ats-panel'},
+      [
+        div(classes: 'ats-hero ats-$tone', [
+          div(classes: 'ats-score-row', [
+            div(classes: 'ats-score-wrap', [
+              span(
+                classes: 'ats-score-num',
+                attributes: {'data-testid': 'ats-score'},
+                [Component.text('$pct')],
+              ),
+              span(classes: 'ats-score-max', [Component.text('/100')]),
+            ]),
+            span(
+              classes: 'ats-grade ats-grade-$tone',
+              attributes: {'data-testid': 'ats-grade'},
+              [Component.text(report.grade)],
+            ),
+          ]),
+          div(classes: 'ats-bar', [
+            span(
+              classes: 'ats-bar-fill ats-bar-$tone',
+              styles: Styles(raw: {'width': '$pct%'}),
+              const [],
+            ),
+          ]),
+          p(classes: 'ats-summary', [Component.text(report.summary)]),
+          p(classes: 'ats-meta', [
+            Component.text(
+              '${target.path} · ${report.wordCount} words · ${report.bulletCount} bullets · ${report.metricCount} metrics',
+            ),
+          ]),
+        ]),
+        div(classes: 'ats-counts', [
+          span(classes: 'ats-pill ats-pill-good', [Component.text('${report.passedCount} passed')]),
+          if (report.warningCount > 0)
+            span(classes: 'ats-pill ats-pill-warn', [Component.text('${report.warningCount} warn')]),
+          if (report.failedCount > 0)
+            span(classes: 'ats-pill ats-pill-fail', [Component.text('${report.failedCount} fix')]),
+        ]),
+        div(classes: 'ats-list', [
+          for (final item in report.items)
+            div(
+              classes: 'ats-item ats-item-${item.severity.name}',
+              attributes: {'data-testid': 'ats-item-${item.id}', 'data-status': item.severity.name},
+              [
+                div(classes: 'ats-item-head', [
+                  Icon(
+                    item.severity == AtsSeverity.pass
+                        ? 'circleCheck'
+                        : item.severity == AtsSeverity.warn
+                        ? 'alert'
+                        : 'info',
+                    size: 14,
+                    classes: 'ats-item-icon',
+                  ),
+                  span(classes: 'ats-item-label', [Component.text(item.label)]),
+                  span(classes: 'ats-item-pts', [Component.text('${item.points}/${item.maxPoints}')]),
+                ]),
+                p(classes: 'ats-item-detail', [Component.text(item.detail)]),
+              ],
+            ),
         ]),
       ],
     );

@@ -308,6 +308,147 @@ Begin writing here.
 \end{document}
 ''';
 
+const _resumeMain = r'''\documentclass[10pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[left=0.6in,right=0.6in,top=0.55in,bottom=0.55in]{geometry}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+% Ensure ligatures and Unicode characters extract cleanly in ATS parsers.
+\ifcsname pdfgentounicode\endcsname
+  \input{glyphtounicode}
+  \pdfgentounicode=1
+\fi
+
+% Disable hyphenation so technical keywords never split across lines.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\tolerance=2000
+\emergencystretch=1em
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+\definecolor{accent}{HTML}{1E3A5F}
+\definecolor{muted}{HTML}{4B5563}
+
+\newcommand{\resumesection}[1]{%
+  \vspace{10pt}%
+  {\large\bfseries\color{accent}\MakeUppercase{#1}}\par
+  \vspace{2pt}%
+  {\color{accent}\hrule height 0.7pt}\par
+  \vspace{5pt}%
+}
+
+\newcommand{\roleheader}[4]{%
+  \textbf{#1} \textbar{} \textit{#2} \hfill {\small\color{muted}#3 \textbar{} #4}\par
+  \vspace{2pt}%
+}
+
+\newcommand{\projectheader}[3]{%
+  \textbf{#1} \textbar{} {\small\textit{#2}} \hfill {\small\color{muted}#3}\par
+  \vspace{2pt}%
+}
+
+\setlist[itemize]{
+  leftmargin=1.35em,
+  itemsep=2pt,
+  topsep=2pt,
+  parsep=0pt,
+  partopsep=0pt,
+  label=\textbullet
+}
+
+\begin{document}
+\raggedright
+
+% --- HEADER (plain text labels only; no icon fonts) ---
+\begin{center}
+  {\LARGE\bfseries\color{accent} Alex Rivera}\\[3pt]
+  {\small\textit{Senior Software Engineer (Mobile \& Backend)}}\\[4pt]
+  {\small
+    San Francisco, CA \textbar{}
+    +1 555-010-1234 \textbar{}
+    \href{mailto:alex@example.com}{alex@example.com}\\[2pt]
+    \href{https://alexrivera.dev}{https://alexrivera.dev} \textbar{}
+    \href{https://github.com/alexrivera}{https://github.com/alexrivera} \textbar{}
+    \href{https://linkedin.com/in/alexrivera}{https://linkedin.com/in/alexrivera}
+  }
+\end{center}
+
+\resumesection{Professional Summary}
+Senior Software Engineer with 5+ years of experience shipping mobile and backend systems used by 1M+ users across healthcare, fintech, and logistics. Specializes in offline-first architecture, real-time sync, and AI-powered voice workflows across 30+ languages. Full-stack across Flutter, Dart, Kotlin, FastAPI, Ktor, and Spring Boot with end-to-end ownership from system design through App Store and Play Store releases.
+
+\resumesection{Technical Skills}
+\textbf{Mobile:} Flutter, Dart, iOS, Android, SwiftUI, Kotlin Multiplatform (KMP), Jetpack Compose\par
+\vspace{2pt}
+\textbf{State Management:} Riverpod, Bloc, GetX, Clean Architecture\par
+\vspace{2pt}
+\textbf{Backend:} Python (FastAPI), Kotlin (Ktor), Java (Spring Boot), Dart (Serverpod), Node.js\par
+\vspace{2pt}
+\textbf{Networking \& APIs:} REST APIs, WebSockets, Dio, Retrofit, Ktor Client, GraphQL\par
+\vspace{2pt}
+\textbf{Databases \& Storage:} PostgreSQL, Supabase, Firebase (Firestore, Auth, Messaging), SQLite, Hive\par
+\vspace{2pt}
+\textbf{DevOps \& Tools:} CI/CD, Git, GitHub Actions, Docker, Unit Testing, Dart FFI
+
+\resumesection{Work Experience}
+\roleheader{Senior Software Engineer (Mobile \& Backend)}{Northstar Systems}{Remote}{09/2024 -- Present}
+\begin{itemize}
+  \item Led end-to-end delivery of 3 cross-platform production apps across Android, iOS, and Windows from architecture through release.
+  \item Built offline-first logistics and port operations workflows with Riverpod and WebSocket sync for reliable low-connectivity use.
+  \item Optimized HTTP and WebSocket pipelines, standardized multilingual localization patterns, and reduced sync latency by 35\%.
+  \item Published open-source libraries for async form state management and low-level native printer integration via Dart FFI.
+\end{itemize}
+
+\vspace{6pt}
+\roleheader{Senior Software Engineer (Mobile \& Backend)}{Signal Labs}{New York, NY}{03/2024 -- 08/2024}
+\begin{itemize}
+  \item Architected and shipped an AI-powered, offline-first voice notes app reaching 16K+ active users, 1M+ notes, and a 4.9-star rating.
+  \item Built real-time transcription in 99+ languages, automated summaries, WhatsApp integration, and cross-device cloud sync on Supabase.
+  \item Refactored local-remote sync streams and caching strategies, reducing redundant API calls by 42\% and improving data freshness.
+  \item Designed client-side rate limiting and confidence scoring to keep LLM inference costs predictable across concurrent sessions.
+\end{itemize}
+
+\vspace{6pt}
+\roleheader{Software Engineer (Mobile \& Backend)}{Clearpay Technologies}{Austin, TX}{12/2021 -- 02/2024}
+\begin{itemize}
+  \item Delivered a mobile eWallet surpassing 1M+ downloads with QR payments, bill split, end-to-end body encryption, and root detection.
+  \item Built a two-sided booking platform (5,000+ downloads) with live dispatch tracking, push notifications, and payment gateway integration.
+  \item Established CI/CD pipelines and unit testing practices, cutting release cycle time by 30\% while mentoring 3 junior engineers.
+  \item Reduced production app binary size by 20\% through dependency cleanup, dead-code removal, and asset optimization.
+\end{itemize}
+
+\resumesection{Projects}
+\projectheader{Offline Sync Framework}{Dart, Flutter, Open Source}{01/2025 -- Present}
+\begin{itemize}
+  \item Engineered an offline-first data sync framework with conflict resolution and local-remote reconciliation (300+ monthly downloads).
+\end{itemize}
+
+\vspace{4pt}
+\projectheader{Async Form State Library}{Flutter, Dart, Open Source}{01/2025 -- Present}
+\begin{itemize}
+  \item Developed a lightweight multi-step form validation library used across production apps (600+ monthly downloads).
+\end{itemize}
+
+\vspace{4pt}
+\projectheader{Clinical Care Platform}{Flutter, Riverpod, WebSockets}{06/2024 -- Present}
+\begin{itemize}
+  \item Designed a multi-role clinical workflow app (doctor, nurse, patient) with offline-aware monitoring and role-based access control.
+\end{itemize}
+
+\resumesection{Education}
+\textbf{Master of Computer Applications (MCA)} \textbar{} State Institute of Technology \hfill {\small\color{muted}08/2019 -- 07/2021}\par
+{\small CGPA: 9.07 / 10 (First Class with Distinction)}\par
+\vspace{4pt}
+\textbf{B.Sc. in Computer Science} \textbar{} State University \hfill {\small\color{muted}07/2016 -- 06/2019}\par
+{\small CGPA: 8.36 / 10}
+
+\end{document}
+''';
+
 const _sampleMain = r'''\documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
@@ -461,6 +602,15 @@ const projectTemplates = <ProjectTemplate>[
     icon: 'sigma',
     mainFile: 'main.tex',
     textFiles: {'main.tex': _problemSetMain},
+  ),
+  ProjectTemplate(
+    id: 'resume',
+    name: 'ATS resume',
+    tagline: '100/100 ATS',
+    description: 'Single-column, hyphen-free, icon-free resume with Unicode glyph mapping and live ATS scoring.',
+    icon: 'shield',
+    mainFile: 'main.tex',
+    textFiles: {'main.tex': _resumeMain},
   ),
 ];
 
