@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../domain/ai_providers.dart';
+import '../domain/ai_stream.dart';
 import '../domain/models.dart';
 
 class AiServiceException implements Exception {
@@ -58,23 +59,18 @@ AiHttpRequest buildAiHttpRequest({
   required List<Map<String, String>> messages,
   required String sessionId,
   String proxyOrigin = '',
+  bool stream = false,
 }) {
   final provider = settings.provider;
   final model = settings.aiModel.trim().isEmpty ? provider.defaultModel : settings.aiModel.trim();
   final key = settings.aiApiKey.trim();
+  final accept = stream ? 'text/event-stream' : 'application/json';
   switch (provider.protocol) {
     case AiProtocol.openaiChat:
       return AiHttpRequest(
         uri: aiEndpoint(settings.aiBaseUrl, provider),
-        headers: {
-          'Authorization': 'Bearer $key',
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: {
-          'model': model,
-          'messages': messages,
-        },
+        headers: {'Authorization': 'Bearer $key', 'Content-Type': 'application/json', 'Accept': accept},
+        body: {'model': model, 'messages': messages, if (stream) 'stream': true},
         provider: provider,
       );
     case AiProtocol.anthropicMessages:
@@ -96,13 +92,14 @@ AiHttpRequest buildAiHttpRequest({
           'anthropic-version': '2026-10-21',
           'anthropic-dangerous-direct-browser-access': 'true',
           'Content-Type': 'application/json',
-          'Accept': 'application/json',
+          'Accept': accept,
         },
         body: {
           'model': model,
           'max_tokens': 4096,
           if (systemParts.isNotEmpty) 'system': systemParts.join('\n\n'),
           'messages': conversation,
+          if (stream) 'stream': true,
         },
         provider: provider,
       );
@@ -113,13 +110,14 @@ AiHttpRequest buildAiHttpRequest({
         headers: {
           'Authorization': 'Bearer $key',
           'Content-Type': 'application/json',
-          'Accept': 'application/json',
+          'Accept': accept,
           'x-opencode-session': openCodeSessionHeader(sessionId),
         },
         body: {
           'model': model,
           'messages': messages,
           'session': openCodeSessionHeader(sessionId),
+          if (stream) 'stream': true,
         },
         provider: provider,
       );
@@ -211,12 +209,50 @@ String _providerError(AiProviderPreset provider, int status, String bodyText) {
   }
 }
 
+class AiCompletionResult {
+  const AiCompletionResult({required this.content, this.model = '', this.fallback = false, this.streamed = false});
+
+  final String content;
+
+  /// Actual model reported by the proxy (empty when the provider did not report one).
+  final String model;
+  final bool fallback;
+  final bool streamed;
+}
+
 Future<String> requestAiCompletion({
   required AppSettings settings,
   required List<Map<String, String>> messages,
   String sessionId = 'ses_refract',
   String proxyOrigin = '',
   http.Client? client,
+  void Function(String model, bool fallback)? onModel,
+}) async {
+  final result = await requestAiCompletionDetailed(
+    settings: settings,
+    messages: messages,
+    sessionId: sessionId,
+    proxyOrigin: proxyOrigin,
+    client: client,
+    stream: false,
+    onModel: onModel,
+  );
+  return result.content;
+}
+
+/// Requests an AI completion, optionally with provider streaming (`stream: true`).
+///
+/// SSE responses call [onDelta] with each text delta as it arrives; JSON
+/// responses (some gateways ignore `stream`) are decoded in one go. [onModel]
+/// reports which model answered when the proxy added routing headers.
+Future<AiCompletionResult> requestAiCompletionDetailed({
+  required AppSettings settings,
+  required List<Map<String, String>> messages,
+  String sessionId = 'ses_refract',
+  String proxyOrigin = '',
+  http.Client? client,
+  bool stream = true,
+  void Function(String delta)? onDelta,
   void Function(String model, bool fallback)? onModel,
 }) async {
   if (!settings.isAiConfigured) {
@@ -227,6 +263,7 @@ Future<String> requestAiCompletion({
     messages: messages,
     sessionId: sessionId,
     proxyOrigin: proxyOrigin,
+    stream: stream,
   );
   if (!request.uri.hasScheme || request.uri.host.isEmpty) {
     throw AiServiceException(
@@ -236,24 +273,32 @@ Future<String> requestAiCompletion({
   final owned = client == null;
   final httpClient = client ?? http.Client();
   try {
-    final response = await httpClient
-        .post(request.uri, headers: request.headers, body: jsonEncode(request.body))
-        .timeout(const Duration(seconds: 100));
+    final httpRequest = http.Request('POST', request.uri)
+      ..headers.addAll(request.headers)
+      ..body = jsonEncode(request.body);
+    final response = await httpClient.send(httpRequest).timeout(const Duration(seconds: 100));
+    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw AiServiceException(_providerError(request.provider, response.statusCode, response.body));
+      final body = await _readAll(response.stream);
+      throw AiServiceException(_providerError(request.provider, response.statusCode, body));
     }
-    final routedModel = (response.headers['x-refract-model'] ?? response.headers['X-Refract-Model'] ?? '').trim();
-    final usedFallback =
-        response.headers['x-refract-fallback'] == 'true' || response.headers['X-Refract-Fallback'] == 'true';
+    final routedModel = (response.headers['x-refract-model'] ?? '').trim();
+    final usedFallback = response.headers['x-refract-fallback'] == 'true';
     if (routedModel.isNotEmpty) onModel?.call(routedModel, usedFallback);
+    if (contentType.contains('text/event-stream')) {
+      final content = await _readSseContent(request.provider, response.stream, onDelta);
+      return AiCompletionResult(content: content, model: routedModel, fallback: usedFallback, streamed: true);
+    }
+    final body = await _readAll(response.stream);
     Object? decoded;
     try {
-      decoded = jsonDecode(response.body);
+      decoded = jsonDecode(body);
     } catch (_) {
       throw AiServiceException('${request.provider.label} returned a response that was not JSON.');
     }
     if (decoded is! Map) throw AiServiceException('${request.provider.label} returned an unexpected response.');
-    return extractAiResponseContent(request.provider, Map<String, dynamic>.from(decoded));
+    final content = extractAiResponseContent(request.provider, Map<String, dynamic>.from(decoded));
+    return AiCompletionResult(content: content, model: routedModel, fallback: usedFallback);
   } on AiServiceException {
     rethrow;
   } on TimeoutException {
@@ -267,6 +312,49 @@ Future<String> requestAiCompletion({
   } finally {
     if (owned) httpClient.close();
   }
+}
+
+Future<String> _readAll(Stream<List<int>> stream) =>
+    stream.transform(utf8.decoder).join().timeout(const Duration(seconds: 100));
+
+Future<String> _readSseContent(
+  AiProviderPreset provider,
+  Stream<List<int>> stream,
+  void Function(String delta)? onDelta,
+) async {
+  final content = StringBuffer();
+  final decoder = SseDecoder();
+  final lines = stream.transform(utf8.decoder).transform(const LineSplitter()).timeout(const Duration(seconds: 100));
+  bool handlePayload(String? payload) {
+    if (payload == null) return false;
+    final trimmed = payload.trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed == '[DONE]') return true;
+    Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      return false;
+    }
+    if (decoded is! Map) return false;
+    final event = Map<String, dynamic>.from(decoded);
+    final error = streamErrorMessage(event);
+    if (error != null && error.isNotEmpty) throw AiServiceException(error);
+    final delta = provider.protocol == AiProtocol.anthropicMessages
+        ? claudeStreamDelta(event)
+        : openAiStreamDelta(event);
+    if (delta.isNotEmpty) {
+      content.write(delta);
+      onDelta?.call(delta);
+    }
+    return event['type'] == 'message_stop';
+  }
+
+  await for (final line in lines) {
+    if (handlePayload(decoder.addLine(line))) break;
+  }
+  handlePayload(decoder.flush());
+  return content.toString();
 }
 
 // ---------------------------------------------------------------------------

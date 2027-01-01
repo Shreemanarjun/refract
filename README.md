@@ -17,8 +17,9 @@
   - **ChatGPT** — OpenAI API models (`gpt-6.3-astra`, `gpt-6.2-sol`, …) via Chat Completions.
   - **Claude** — Anthropic Messages API models (`claude-sonnet-5-6`, `claude-opus-5-6`, …) with the direct-browser header.
   - **Live model lists** — each provider has a **Fetch models** button that calls its models endpoint and fills a live dropdown (manual model IDs still accepted).
+  - **Streaming replies** — OpenAI/OpenCode Go and Claude responses stream token-by-token; the reply prose appears progressively in the chat bubble while edits are parsed when the response completes. Non-streaming JSON responses still work as a fallback.
   - No key? A deterministic **offline assistant** still proofreads, fixes common compile errors (missing packages, missing `\end{document}`, asset hints), outlines, and reports stats.
-  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history).
+  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history). Failed requests show a **Retry** button; OpenCode Go model outages fall back automatically and switch to the working model.
 - **Encrypted chat history.** AI conversations persist across reloads and sessions, encrypted in the browser with **AES-256-GCM**. A random device key lives in IndexedDB (`refract-vault`), separate from workspace data in `localStorage`; plaintext chat titles and messages are never written to storage. Legacy plaintext chats migrate on first save.
 - **Literature → BibTeX.** Search OpenAlex (Crossref fallback), inspect authors/year/venue/citations, add entries to `references.bib`, and insert `\cite{…}` at the cursor. A bibliography panel and citation picker read your `.bib` files.
 - **Version history.** Manual or `Ctrl/⌘+S` snapshots; restoring keeps a safety snapshot of current files first.

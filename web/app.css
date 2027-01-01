@@ -4616,3 +4616,18 @@ textarea.input {
   display: flex;
   margin-top: 1px;
 }
+
+
+.msg-bubble.assistant.streaming {
+  white-space: pre-wrap;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--violet);
+  animation: blink 1s steps(2, start) infinite;
+}

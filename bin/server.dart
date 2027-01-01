@@ -86,8 +86,11 @@ Future<DoxResponse> _proxy(DoxRequest req) async {
     sessionHeader: req.header('x-opencode-session'),
   );
   final response = DoxResponse(
-    result.body,
+    result.stream ?? result.body,
   ).statusCode(result.status).header('content-type', result.contentType).header('cache-control', 'no-store');
+  if (result.stream != null) {
+    response.header('x-accel-buffering', 'no');
+  }
   if (result.model.isNotEmpty) {
     response.header('x-refract-model', result.model);
     if (result.fallback) {

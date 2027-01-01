@@ -13,6 +13,7 @@ import '../components/icon.dart';
 import '../components/modal_shell.dart';
 import '../components/ui_helpers.dart';
 import '../domain/ai_prompt.dart';
+import '../domain/ai_stream.dart';
 import '../domain/bibtex.dart';
 import '../domain/edit_history.dart';
 import '../domain/edit_proposals.dart';
@@ -74,6 +75,10 @@ class _EditorPageState extends SignalState<EditorPage> {
 
   final _aiInput = signal('');
   final _aiBusy = signal(false);
+  final _aiStreamingText = signal('');
+  final _aiStreamingModel = signal('');
+  final _aiStreamingFallbackFrom = signal('');
+  String _aiStreamingRaw = '';
 
   final _litQuery = signal('');
   final _litResults = signal<List<Paper>>(const []);
@@ -128,6 +133,9 @@ class _EditorPageState extends SignalState<EditorPage> {
     _completionIndex.value;
     _aiInput.value;
     _aiBusy.value;
+    _aiStreamingText.value;
+    _aiStreamingModel.value;
+    _aiStreamingFallbackFrom.value;
     _litResults.value;
     _litLoading.value;
     _litSearched.value;
@@ -1287,11 +1295,19 @@ class _EditorPageState extends SignalState<EditorPage> {
     await _completeAiTurn(prompt: prompt, project: updated, threadId: thread.id);
   }
 
+  void _resetAiStreaming() {
+    _aiStreamingRaw = '';
+    _aiStreamingText.value = '';
+    _aiStreamingModel.value = '';
+    _aiStreamingFallbackFrom.value = '';
+  }
+
   Future<void> _completeAiTurn({
     required String prompt,
     required Project project,
     required String threadId,
   }) async {
+    _update(_resetAiStreaming);
     final thread = project.threads.firstWhere(
       (t) => t.id == threadId,
       orElse: () => ChatThread(id: threadId, title: _chatTitle(prompt), createdAt: DateTime.now().toUtc()),
@@ -1315,16 +1331,31 @@ class _EditorPageState extends SignalState<EditorPage> {
           compileError: compileError,
           compileLog: compileLog,
         );
-        final content = await requestAiCompletion(
+        final result = await requestAiCompletionDetailed(
           settings: settings,
           messages: messages,
           sessionId: thread.id,
           proxyOrigin: web.window.location.origin,
+          stream: true,
           onModel: (model, fallback) {
             usedModel = model;
             if (fallback) fallbackFrom = settings.aiModel;
+            if (!mounted) return;
+            _update(() {
+              _aiStreamingModel.value = model;
+              _aiStreamingFallbackFrom.value = fallback ? settings.aiModel : '';
+            });
+          },
+          onDelta: (delta) {
+            _aiStreamingRaw += delta;
+            if (!mounted) return;
+            _update(() => _aiStreamingText.value = streamingReplyText(_aiStreamingRaw));
+            _scrollChatSoon();
           },
         );
+        final content = result.content;
+        if (result.model.isNotEmpty) usedModel = result.model;
+        if (result.fallback) fallbackFrom = settings.aiModel;
         final parsed = parseAiResponse(content);
         reply = ChatMessage(
           id: newId('msg'),
@@ -1398,12 +1429,16 @@ class _EditorPageState extends SignalState<EditorPage> {
           _project.value = nextProject;
           _aiBusy.value = false;
           _saving.value = 'saving';
+          _resetAiStreaming();
         });
         _scheduleSave(immediate: appliedCount > 0);
         _scheduleBroadcast();
         _scrollChatSoon();
         if (fallbackFrom.isNotEmpty && reply.model.isNotEmpty) {
-          _controller.showToast('$fallbackFrom was unavailable — answered with ${reply.model}');
+          if (settings.provider.id == 'opencode-go' && settings.aiModel != reply.model) {
+            unawaited(_controller.updateSettings(settings.copyWith(aiModel: reply.model)));
+          }
+          _controller.showToast('$fallbackFrom was unavailable — switched to ${reply.model}');
         }
         if (appliedCount > 0) {
           Future.microtask(() => _syncEditorDom());
@@ -1418,7 +1453,10 @@ class _EditorPageState extends SignalState<EditorPage> {
         return;
       }
     }
-    _update(() => _aiBusy.value = false);
+    _update(() {
+      _aiBusy.value = false;
+      _resetAiStreaming();
+    });
   }
 
   void _handleAiKeyDown(web.KeyboardEvent event) {
@@ -2881,7 +2919,7 @@ class _EditorPageState extends SignalState<EditorPage> {
               _aiOnboarding()
             else ...[
               for (final message in messages) _messageBubble(message, settings),
-              if (_aiBusy.value)
+              if (_aiBusy.value && _aiStreamingText.value.isEmpty)
                 div(
                   [
                     div([const Icon('sparkles', size: 14)], classes: 'msg-avatar'),
@@ -2896,7 +2934,9 @@ class _EditorPageState extends SignalState<EditorPage> {
                   ],
                   classes: 'msg-row assistant',
                   attributes: {'data-testid': 'ai-thinking'},
-                ),
+                )
+              else if (_aiBusy.value)
+                _aiStreamingBubble(settings),
             ],
           ],
           classes: 'ai-chat-scroll',
@@ -3027,6 +3067,34 @@ class _EditorPageState extends SignalState<EditorPage> {
           ),
       ], classes: 'ai-suggestions'),
     ], classes: 'ai-onboarding');
+  }
+
+  Component _aiStreamingBubble(AppSettings settings) {
+    final label = _aiStreamingModel.value.isNotEmpty ? _aiStreamingModel.value : settings.aiModel;
+    final fallbackFrom = _aiStreamingFallbackFrom.value;
+    final fallback = fallbackFrom.isNotEmpty && fallbackFrom != label;
+    return div(
+      [
+        div([const Icon('sparkles', size: 14)], classes: 'msg-avatar'),
+        div([
+          div([
+            Component.text(label),
+            if (fallback)
+              span(
+                [Component.text('FALLBACK')],
+                classes: 'mini-badge',
+                attributes: {'title': '$fallbackFrom was unavailable; $label is answering'},
+              ),
+          ], classes: 'msg-meta'),
+          div([
+            Component.text(_aiStreamingText.value),
+            span([], classes: 'stream-caret', attributes: {'aria-hidden': 'true'}),
+          ], classes: 'msg-bubble assistant streaming'),
+        ], classes: 'msg-stack'),
+      ],
+      classes: 'msg-row assistant',
+      attributes: {'data-testid': 'ai-streaming'},
+    );
   }
 
   Component _messageBubble(ChatMessage message, AppSettings settings) {

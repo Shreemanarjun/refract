@@ -561,6 +561,101 @@ Body stays identical.
       expect(result.body, contains('Server Error'));
     });
 
+    test('forwards stream requests and relays SSE bytes without buffering', () async {
+      late http.BaseRequest captured;
+      late Map<String, dynamic> capturedBody;
+      final client = MockClient.streaming((request, bodyStream) async {
+        captured = request;
+        capturedBody = jsonDecode(await bodyStream.bytesToString()) as Map<String, dynamic>;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n')),
+          200,
+          headers: {'content-type': 'text/event-stream; charset=utf-8'},
+        );
+      });
+      final result = await proxyOpenCodeGo(
+        payload: {
+          'model': 'gpt-6-luna',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+          'stream': true,
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+      );
+      expect(result.stream, isNotNull);
+      expect(result.status, 200);
+      expect(result.contentType, contains('text/event-stream'));
+      expect(result.model, 'gpt-6-luna');
+      expect(result.fallback, isFalse);
+      expect(capturedBody['stream'], isTrue);
+      expect(captured.headers['accept'], 'text/event-stream');
+      expect(await utf8.decodeStream(result.stream!), contains('"content":"hi"'));
+    });
+
+    test('falls back before streaming when the first model fails', () async {
+      final models = <String>[];
+      final client = MockClient.streaming((request, bodyStream) async {
+        final body = jsonDecode(await bodyStream.bytesToString()) as Map<String, dynamic>;
+        models.add(body['model'] as String);
+        if (body['model'] == 'glm-5.3') {
+          return http.StreamedResponse(
+            Stream.value(utf8.encode('{"code":"server_error","message":"Server Error"}')),
+            500,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('data: {"choices":[{"delta":{"content":"fallback"}}]}\n\n')),
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+      final result = await proxyOpenCodeGo(
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+          'stream': true,
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+        fallbackModels: ['gpt-6-luna'],
+      );
+      expect(result.stream, isNotNull);
+      expect(result.model, 'gpt-6-luna');
+      expect(result.requestedModel, 'glm-5.3');
+      expect(result.fallback, isTrue);
+      expect(models, ['glm-5.3', 'gpt-6-luna']);
+      expect(await utf8.decodeStream(result.stream!), contains('fallback'));
+    });
+
+    test('returns JSON body when a stream request gets a non-SSE response', () async {
+      final client = MockClient.streaming((_, _) async {
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('{"choices":[{"message":{"content":"whole"}}]}')),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final result = await proxyOpenCodeGo(
+        payload: {
+          'model': 'gpt-6-luna',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+          'stream': true,
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+      );
+      expect(result.stream, isNull);
+      expect(result.body, contains('whole'));
+      expect(result.contentType, contains('application/json'));
+    });
+
     test('rejects oversized payloads', () async {
       final client = MockClient((_) async => http.Response('{}', 200));
       final result = await proxyOpenCodeGo(

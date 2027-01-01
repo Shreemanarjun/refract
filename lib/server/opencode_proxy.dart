@@ -27,6 +27,7 @@ class OpenCodeProxyResponse {
     required this.status,
     required this.contentType,
     required this.body,
+    this.stream,
     this.model = '',
     this.requestedModel = '',
     this.fallback = false,
@@ -34,7 +35,12 @@ class OpenCodeProxyResponse {
 
   final int status;
   final String contentType;
+
+  /// Buffered body for non-streaming responses (empty when [stream] is set).
   final String body;
+
+  /// Byte stream relayed to the client for server-sent-events responses.
+  final Stream<List<int>>? stream;
 
   /// The model that produced this response (equals [requestedModel] unless a
   /// fallback model was used).
@@ -71,7 +77,9 @@ String _newSessionId() {
 /// forwards only the whitelisted chat fields to the fixed upstream, and relays
 /// the upstream status/body. When the requested model fails with a transient
 /// upstream error, the proxy retries with [fallbackModels] and reports which
-/// model answered. API keys are forwarded per request and never stored.
+/// model answered. With `stream: true` and an SSE upstream response the bytes
+/// are passed through without buffering. API keys are forwarded per request and
+/// never stored.
 Future<OpenCodeProxyResponse> proxyOpenCodeGo({
   required Map<String, dynamic> payload,
   required String? authorization,
@@ -89,6 +97,7 @@ Future<OpenCodeProxyResponse> proxyOpenCodeGo({
     return _jsonError(400, 'A model and at least one message are required.');
   }
   final requestedModel = model.trim();
+  final wantsStream = payload['stream'] == true;
   final temperature = payload['temperature'];
   final suppliedSession = sessionHeader ?? '';
   final session = _sessionPattern.hasMatch(suppliedSession) ? suppliedSession : _newSessionId();
@@ -99,49 +108,74 @@ Future<OpenCodeProxyResponse> proxyOpenCodeGo({
   ];
   final owned = client == null;
   final httpClient = client ?? http.Client();
+  var keepClientOpen = false;
   try {
-    OpenCodeProxyResponse? last;
     for (var index = 0; index < candidates.length; index++) {
       final candidate = candidates[index];
-      final forwarded = <String, dynamic>{'model': candidate, 'messages': messages};
-      if (temperature is num) forwarded['temperature'] = temperature;
+      final forwarded = <String, dynamic>{
+        'model': candidate,
+        'messages': messages,
+        if (temperature is num) 'temperature': temperature,
+        if (wantsStream) 'stream': true,
+      };
       final encodedBody = jsonEncode(forwarded);
       if (encodedBody.length > openCodeGoMaxBodyChars) {
         return _jsonError(413, 'Request body is too large for the OpenCode Go proxy.');
       }
-      final response = await httpClient
-          .post(
-            Uri.parse(openCodeGoUpstream),
-            headers: {
-              'Authorization': auth,
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-              'x-opencode-session': session,
-            },
-            body: encodedBody,
-          )
-          .timeout(const Duration(seconds: 90));
-      final contentType = response.headers['content-type'] ?? 'application/json; charset=utf-8';
+      final request = http.Request('POST', Uri.parse(openCodeGoUpstream))
+        ..headers.addAll({
+          'Authorization': auth,
+          'Content-Type': 'application/json',
+          'Accept': wantsStream ? 'text/event-stream' : 'application/json',
+          'x-opencode-session': session,
+        })
+        ..body = encodedBody;
+      final response = await httpClient.send(request).timeout(const Duration(seconds: 90));
+      final contentType =
+          response.headers['content-type'] ??
+          (wantsStream ? 'text/event-stream; charset=utf-8' : 'application/json; charset=utf-8');
       final fallback = candidate != requestedModel;
-      final result = OpenCodeProxyResponse(
+      final success = response.statusCode >= 200 && response.statusCode < 300;
+      if (success && wantsStream && contentType.toLowerCase().contains('text/event-stream')) {
+        if (owned) keepClientOpen = true;
+        final stream = owned ? _closeAfter(response.stream, httpClient) : response.stream;
+        return OpenCodeProxyResponse(
+          status: response.statusCode,
+          contentType: contentType,
+          body: '',
+          stream: stream,
+          model: candidate,
+          requestedModel: requestedModel,
+          fallback: fallback,
+        );
+      }
+      final body = await response.stream.bytesToString().timeout(const Duration(seconds: 90));
+      if (index < candidates.length - 1 && shouldFallbackOpenCodeResponse(response.statusCode, body)) {
+        continue;
+      }
+      return OpenCodeProxyResponse(
         status: response.statusCode,
         contentType: contentType,
-        body: response.body,
+        body: body,
         model: candidate,
         requestedModel: requestedModel,
         fallback: fallback,
       );
-      last = result;
-      final canRetry =
-          index < candidates.length - 1 && shouldFallbackOpenCodeResponse(response.statusCode, response.body);
-      if (!canRetry) return result;
     }
-    return last ?? _jsonError(502, 'OpenCode Go is unreachable right now. Try again in a moment.');
+    return _jsonError(502, 'OpenCode Go is unreachable right now. Try again in a moment.');
   } on TimeoutException {
     return _jsonError(502, 'OpenCode Go is unreachable right now. Try again in a moment.');
   } catch (_) {
     return _jsonError(502, 'OpenCode Go is unreachable right now. Try again in a moment.');
   } finally {
-    if (owned) httpClient.close();
+    if (owned && !keepClientOpen) httpClient.close();
+  }
+}
+
+Stream<List<int>> _closeAfter(Stream<List<int>> inner, http.Client client) async* {
+  try {
+    yield* inner;
+  } finally {
+    client.close();
   }
 }
