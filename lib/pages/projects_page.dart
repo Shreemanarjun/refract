@@ -6,6 +6,7 @@ import 'package:signals_core/signals_core.dart';
 import 'package:web/web.dart' as web;
 
 import '../components/brand.dart';
+import '../components/version_badge.dart';
 import '../components/icon.dart';
 import '../components/modal_shell.dart';
 import '../components/ui_helpers.dart';
@@ -149,6 +150,7 @@ class _ProjectsPageState extends SignalState<ProjectsPage> {
           ], classes: 'topbar-crumb'),
           div([], classes: 'topbar-spacer'),
           nav([
+            const VersionBadge(),
             button(
               [const Icon('layers', size: 15), Component.text('Templates')],
               classes: 'btn btn-ghost btn-sm hide-sm',

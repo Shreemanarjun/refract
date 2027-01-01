@@ -5,6 +5,7 @@ import 'package:jaspr/jaspr.dart';
 import 'package:signals_core/signals_core.dart';
 
 import '../components/brand.dart';
+import '../components/version_badge.dart';
 import '../components/icon.dart';
 import '../components/ui_helpers.dart';
 import '../domain/highlight.dart';
@@ -90,6 +91,7 @@ class _SharePageState extends SignalState<SharePage> {
           span([const Icon('chevronRight', size: 14)], classes: 'crumb-sep'),
           span([Component.text('Shared snapshot')], classes: 'crumb-current'),
           div([], classes: 'topbar-spacer'),
+          const VersionBadge(),
           button(
             [Icon(settings.isDark ? 'sun' : 'moon', size: 17)],
             classes: 'icon-btn',

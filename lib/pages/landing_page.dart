@@ -3,6 +3,7 @@ import 'package:jaspr/jaspr.dart';
 import 'package:signals_core/signals_core.dart';
 
 import '../components/brand.dart';
+import '../components/version_badge.dart';
 import '../components/icon.dart';
 import '../services/browser_service.dart';
 import '../state/signal_state.dart';
@@ -114,6 +115,7 @@ class _NavState extends SignalState<_Nav> {
             ],
           ),
           div(classes: 'landing-nav-actions', [
+            const VersionBadge(),
             button(
               classes: 'landing-icon-btn',
               type: ButtonType.button,
@@ -1141,7 +1143,8 @@ class _Footer extends StatelessComponent {
         div(classes: 'landing-footer-bottom', [
           span(classes: 'landing-footer-copy', [Component.text('© 2027 Refract')]),
           span(classes: 'landing-footer-note', [
-            Component.text('Built with Jaspr · TeX Live runs locally via Siglum (MIT) · v0.1.0'),
+            Component.text('Built with Jaspr · TeX Live runs locally via Siglum (MIT) · '),
+            const VersionBadge(),
           ]),
         ]),
       ]),
