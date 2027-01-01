@@ -12,7 +12,7 @@
 - **Real LaTeX, compiled in your browser.** TeX Live 2026 runs in a Web Worker through [Siglum](https://siglum.org) (MIT). `pdfLaTeX`, `XeLaTeX`, BibTeX, uploaded figures, and an on-demand package fallback all happen locally — no build queue, no manuscript upload. Auto compatibility adapts XeLaTeX-only font/babel setup, injects Latin Modern for T1/textcomp/elsarticle documents, substitutes Latin Modern for font packages missing from the browser bundle (mathptmx, newtx, helvet, mathpazo, …), and maps default itemize bullets. When a document still cannot compile, the error card shows a **How to fix it** diagnosis with concrete steps (for example minted → listings, biblatex → BibTeX, Beamer → article).
 - **Multi-file projects.** A file tree with folders, a main-file picker, rename/delete, binary uploads, syntax highlighting, line numbers, autocomplete for commands/citations/labels, a snippet palette, and LaTeX-aware word counts. Every edit autosaves continuously, with multilevel **Undo/Redo** (`Ctrl/⌘+Z`, `Ctrl/Shift/⌘+Z`, toolbar buttons) covering typing, file operations, AI edits, and restores. Projects export/import as `.zip`.
 - **Five start-ready templates.** Blank article, full research paper (figure, table, math, BibTeX), two-column paper, cover letter, and problem set — plus a multi-file demo paper. Every template compiles.
-- **AI with approval or auto-apply.** Proofread, fix compile errors, outline, draft, and refactor with full project context. Three provider integrations ship in Settings:
+- **AI with approval or auto-apply.** The transcript scrolls straight to the newest message after a refresh or thread switch, the system prompt enforces strict JSON, uses the live workspace files as the source of truth (never stale pasted text), and supports coordinated multi-file edits with compile-aware fixes. Proofread, fix compile errors, outline, draft, and refactor with full project context. Three provider integrations ship in Settings:
   - **OpenCode Go** — `gpt-6-luna`, `gpt-5.6-luna`, `gemini-4-argon`, `qwen3.8-max`, and other models from a Go subscription, relayed by the Dart server proxy so the required `x-opencode-session` header and CORS work. If a selected model returns a transient upstream 5xx (OpenCode Go's `server_error`), the proxy automatically retries with a healthy fallback model and the chat labels the fallback.
   - **ChatGPT** — OpenAI API models (`gpt-6.3-astra`, `gpt-6.2-sol`, …) via Chat Completions.
   - **Claude** — Anthropic Messages API models (`claude-sonnet-5-6`, `claude-opus-5-6`, …) with the direct-browser header.
@@ -59,7 +59,7 @@ lib/
 bin/server.dart                Dox server: static client, /healthz, AI relay
 tool/compiler/                 reproducible build of web/compiler bridge + worker
 web/                           index.html, app.css, landing.css, compiler assets
-test/                          191 Dart VM tests (domain, AI validation/streaming, crypto codec, proxy, history, diagnostics)
+test/                          199 Dart VM tests (domain, AI validation/streaming, crypto codec, proxy, history, diagnostics)
 tool/e2e/                      Playwright end-to-end suite + QA artifacts
 docs/                          architecture, deployment, QA report
 .opencode/agents/              refract-implementer.md and refract-qa.md
@@ -131,7 +131,7 @@ Open **Settings** (gear icon) in the workspace and pick a provider card:
 
 ```sh
 dart analyze                               # analyzer + Jaspr lints
-dart test                                  # 191 unit tests (domain, AI validation/streaming, codec, crypto, proxy, history)
+dart test                                  # 199 unit tests (domain, AI validation/streaming, codec, crypto, proxy, history)
 node tool/e2e/run.mjs                      # Playwright E2E against build/jaspr
 ```
 
