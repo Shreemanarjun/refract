@@ -233,6 +233,18 @@ class _Hero extends StatelessComponent {
                 _trustItem('Your files stay on this device'),
               ],
             ),
+            div(
+              classes: 'landing-powered',
+              attributes: {'data-testid': 'landing-powered-by'},
+              [
+                span(classes: 'landing-powered-label', [Component.text('Powered by')]),
+                _poweredByLink('Dart', 'https://dart.dev'),
+                span(classes: 'landing-powered-sep', [Component.text('·')]),
+                _poweredByLink('Dox', 'https://dartondox.dev'),
+                span(classes: 'landing-powered-sep', [Component.text('·')]),
+                _poweredByLink('Jaspr', 'https://jaspr.site'),
+              ],
+            ),
           ]),
           div(classes: 'landing-hero-visual', [const _HeroMockup()]),
         ]),
@@ -246,6 +258,15 @@ Component _trustItem(String label) {
     const Icon('check', size: 14, classes: 'landing-trust-icon'),
     span([Component.text(label)]),
   ]);
+}
+
+Component _poweredByLink(String label, String href) {
+  return a(
+    href: href,
+    classes: 'landing-powered-link',
+    attributes: {'target': '_blank', 'rel': 'noopener noreferrer'},
+    [Component.text(label)],
+  );
 }
 
 Component _heroUnderline() {
@@ -1162,7 +1183,7 @@ class _Footer extends StatelessComponent {
         div(classes: 'landing-footer-bottom', [
           span(classes: 'landing-footer-copy', [Component.text('© 2027 Refract')]),
           span(classes: 'landing-footer-note', [
-            Component.text('Built with Jaspr · TeX Live runs locally via Siglum (MIT) · '),
+            Component.text('Powered by Dart · Dox · Jaspr · TeX Live via Siglum (MIT) · '),
             const VersionBadge(),
           ]),
         ]),

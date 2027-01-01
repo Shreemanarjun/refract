@@ -3143,3 +3143,43 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+.landing-powered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.landing-powered-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.landing-powered-link {
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-2) 28%, transparent);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.landing-powered-link:hover,
+.landing-powered-link:focus-visible {
+  color: var(--violet-ink);
+  border-color: var(--violet);
+}
+
+.landing-powered-sep {
+  color: var(--line-strong);
+  font-weight: 700;
+}

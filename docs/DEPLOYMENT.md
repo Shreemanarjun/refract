@@ -11,7 +11,7 @@
 | Build | Dockerfile (Dart 3.13.7: `jaspr build` + `dox build` native bundle → Debian Bookworm slim runtime, non-root, port 3000) |
 | Container port | `3000` |
 | Domain | `refract.shreeman.dev`, HTTPS via Traefik + Let's Encrypt |
-| Health check | `GET /healthz` → `{"ok":true,"service":"refract","version":"0.1.7"}` |
+| Health check | `GET /healthz` → `{"ok":true,"service":"refract","version":"0.1.8"}` |
 | Auto deploy | **On Tag**, patterns `v*`, Auto Deploy enabled |
 
 DNS needs no extra records: the existing proxied wildcard `*.shreeman.dev → 189.72.188.58` covers `refract.shreeman.dev`.
@@ -23,14 +23,14 @@ Dokploy is configured with trigger type **On Tag**, tag pattern `v*`, and Auto D
 ```sh
 # 1. Bump the version in lib/domain/version.dart and pubspec.yaml together
 #    (test/version_test.dart fails CI if they drift).
-git tag v0.1.7
+git tag v0.1.8
 git push origin v0.1.6
 ```
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to `main`, and tags:
 
 1. `dart analyze` (fails on analyzer errors; currently infos are non-blocking — run `dart analyze` locally for the clean list),
-2. `dart test` (199 domain/service tests, including AI validation/streaming, font compatibility, proxy and crypto codec),
+2. `dart test` (202 domain/service tests, including AI validation/streaming, font compatibility, proxy and crypto codec),
 3. `jaspr build` with Dart 3.13.7,
 4. for `v*` tags: creates a GitHub Release with generated notes (`softprops/action-gh-release`).
 

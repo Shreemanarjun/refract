@@ -59,7 +59,7 @@
 | AI | `http` against OpenCode Go proxy, OpenAI Chat Completions, Anthropic Messages |
 | Server | Dart [`dox_core`](https://pub.dev/packages/dox_core) 3.3.3 — `bin/server.dart` serves the client, `/healthz`, and the `/api/ai/opencode-go` relay; compiled with `dox build` into a native bundle for Docker |
 | Hosting | Dokploy at <https://dokploy.shreeman.dev>, auto-deploy on `v*` tags → <https://refract.shreeman.dev> |
-| Version | Current release shown as a clickable badge (`v0.1.7`) on landing, workspace, editor, share and settings; `/healthz` returns `{"ok":true,"service":"refract","version":"0.1.7"}` |
+| Version | Current release shown as a clickable badge (`v0.1.8`) on landing, workspace, editor, share and settings; `/healthz` returns `{"ok":true,"service":"refract","version":"0.1.8"}` |
 
 ## Repository layout
 
@@ -80,7 +80,7 @@ lib/
 bin/server.dart                Dox server: static client, /healthz, AI relay
 tool/compiler/                 reproducible build of web/compiler bridge + worker
 web/                           index.html, app.css, landing.css, compiler assets
-test/                          199 Dart VM tests (domain, AI validation/streaming, crypto codec, proxy, history, diagnostics)
+test/                          202 Dart VM tests (domain, AI validation/streaming, crypto codec, proxy, history, diagnostics)
 tool/e2e/                      Playwright end-to-end suite + QA artifacts
 docs/                          architecture, deployment, QA report
 .opencode/agents/              refract-implementer.md and refract-qa.md
@@ -152,7 +152,7 @@ Open **Settings** (gear icon) in the workspace and pick a provider card:
 
 ```sh
 dart analyze                               # analyzer + Jaspr lints
-dart test                                  # 199 unit tests (domain, AI validation/streaming, codec, crypto, proxy, history)
+dart test                                  # 202 unit tests (domain, AI validation/streaming, codec, crypto, proxy, history)
 node tool/e2e/run.mjs                      # Playwright E2E against build/jaspr
 ```
 
@@ -169,7 +169,7 @@ Production runs on Dokploy at <https://dokploy.shreeman.dev> as the **Refract** 
 
 ```sh
 # Bump lib/domain/version.dart and pubspec.yaml together first (checked by test/version_test.dart)
-git tag v0.1.7 && git push origin v0.1.6
+git tag v0.1.8 && git push origin v0.1.6
 ```
 
 Full runbook, manual redeploy steps, and troubleshooting: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

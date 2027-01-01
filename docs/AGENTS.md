@@ -24,7 +24,7 @@ File: [`.opencode/agents/refract-qa.md`](../.opencode/agents/refract-qa.md)
 ## Hand-off contract
 
 1. **Implementer** makes a scoped change and runs analyzer + relevant tests.
-2. **QA** runs `dart analyze` (must report zero issues), `dart test` (199 tests including AI validation/streaming, proxy, encryption codec, history), `node tool/e2e/run.mjs`, and a visual/console pass.
+2. **QA** runs `dart analyze` (must report zero issues), `dart test` (202 tests including AI validation/streaming, proxy, encryption codec, history), `node tool/e2e/run.mjs`, and a visual/console pass.
 3. Findings go back to the implementer (or orchestrator) as `QA-###`. Fixes are verified by a fresh QA pass.
 4. Release only after QA's matrix has no open blocker/high findings; tag `v*` to trigger Dokploy.
 
