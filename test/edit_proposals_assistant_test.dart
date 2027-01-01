@@ -92,7 +92,13 @@ void main() {
       final base = projectWithFiles({'main.tex': 'Hello world, this is old text.'});
       final pending = withProposal(
         base,
-        const EditProposal(id: 'p1', path: 'main.tex', search: 'old text', replace: 'new text', summary: 'Refresh wording'),
+        const EditProposal(
+          id: 'p1',
+          path: 'main.tex',
+          search: 'old text',
+          replace: 'new text',
+          summary: 'Refresh wording',
+        ),
       );
       final applied = applyProposal(pending, 'p1');
       expect(applied.ok, isTrue);
@@ -124,7 +130,13 @@ void main() {
       final base = projectWithFiles({'main.tex': 'x'});
       final pending = withProposal(
         base,
-        const EditProposal(id: 'p1', path: 'sections/new.tex', search: '', replace: 'Fresh content', summary: 'Create file'),
+        const EditProposal(
+          id: 'p1',
+          path: 'sections/new.tex',
+          search: '',
+          replace: 'Fresh content',
+          summary: 'Create file',
+        ),
       );
       final applied = applyProposal(pending, 'p1').project;
       expect(applied.files['sections/new.tex']!.content, 'Fresh content');
@@ -137,7 +149,13 @@ void main() {
       for (final initial in ['line', 'line\n', '']) {
         final pending = withProposal(
           projectWithFiles({'main.tex': initial, 'refs.bib': ''}),
-          const EditProposal(id: 'p1', path: 'refs.bib', search: '', replace: '@article{k, title={T}}', summary: 'Add reference'),
+          const EditProposal(
+            id: 'p1',
+            path: 'refs.bib',
+            search: '',
+            replace: '@article{k, title={T}}',
+            summary: 'Add reference',
+          ),
         );
         final applied = applyProposal(pending, 'p1').project;
         expect(applied.files['refs.bib']!.content, isNotEmpty);
@@ -273,7 +291,12 @@ void main() {
       final project = projectWithFiles({'main.tex': 'main'});
       final messages = [
         for (var i = 0; i < 8; i++)
-          ChatMessage(id: 'm$i', role: i.isEven ? 'user' : 'assistant', text: 'message $i', createdAt: DateTime.utc(2027)),
+          ChatMessage(
+            id: 'm$i',
+            role: i.isEven ? 'user' : 'assistant',
+            text: 'message $i',
+            createdAt: DateTime.utc(2027),
+          ),
         ChatMessage(id: 'err', role: 'assistant', text: 'API failed', createdAt: DateTime.utc(2027), isError: true),
       ];
       final thread = ChatThread(id: 'c', title: 'Chat', createdAt: DateTime.utc(2027), messages: messages);
@@ -290,7 +313,8 @@ void main() {
   group('Local assistant', () {
     test('proofreads repeated words, wordy phrases, citations and ellipses', () {
       final project = projectWithFiles({
-        'main.tex': 'We utilize the the method in order to test results ... as shown \\citep{knuth}.\nA clean line.\n% utilize the the in order to in a comment\n',
+        'main.tex':
+            'We utilize the the method in order to test results ... as shown \\citep{knuth}.\nA clean line.\n% utilize the the in order to in a comment\n',
       });
       final result = localAssistantReply(project: project, activeFile: 'main.tex', prompt: '/proofread');
       expect(result.proposals, isNotEmpty);
@@ -362,14 +386,23 @@ More
     });
 
     test('stats reports words, files, sources, notes and main file', () {
-      final project = projectWithFiles({
-        'main.tex': 'One two three four five.',
-        'refs.bib': '@article{a, title={A}}\n@book{b, title={B}}',
-      }).copyWith(
-        comments: [
-          ProjectComment(id: 'n1', author: 'A', body: 'b', quote: '', line: 1, filePath: 'main.tex', createdAt: DateTime.utc(2027)),
-        ],
-      );
+      final project =
+          projectWithFiles({
+            'main.tex': 'One two three four five.',
+            'refs.bib': '@article{a, title={A}}\n@book{b, title={B}}',
+          }).copyWith(
+            comments: [
+              ProjectComment(
+                id: 'n1',
+                author: 'A',
+                body: 'b',
+                quote: '',
+                line: 1,
+                filePath: 'main.tex',
+                createdAt: DateTime.utc(2027),
+              ),
+            ],
+          );
       final result = localAssistantReply(project: project, activeFile: 'main.tex', prompt: 'Show stats for this paper');
       expect(result.text, contains('5 words'));
       expect(result.text, contains('1 LaTeX source'));
@@ -382,7 +415,11 @@ More
       final lit = localAssistantReply(project: project, activeFile: 'main.tex', prompt: 'Find papers about attention');
       expect(lit.text, contains('Sources tab'));
       expect(lit.text, contains('OpenAlex'));
-      final fallback = localAssistantReply(project: project, activeFile: 'main.tex', prompt: 'Draft a new introduction for me');
+      final fallback = localAssistantReply(
+        project: project,
+        activeFile: 'main.tex',
+        prompt: 'Draft a new introduction for me',
+      );
       expect(fallback.text, contains('offline assistant'));
       expect(fallback.text, contains('Settings'));
       expect(fallback.proposals, isEmpty);
@@ -402,7 +439,13 @@ A & B \\
       });
       const error = '/main.tex:5: Undefined control sequence.';
       const log = '! Undefined control sequence.\nl.5 \\toprule\n';
-      final result = localAssistantReply(project: project, activeFile: 'main.tex', prompt: 'Fix my compile error', compileError: error, compileLog: log);
+      final result = localAssistantReply(
+        project: project,
+        activeFile: 'main.tex',
+        prompt: 'Fix my compile error',
+        compileError: error,
+        compileLog: log,
+      );
       expect(result.proposals.length, 1);
       final proposal = result.proposals.single;
       expect(proposal.path, 'main.tex');

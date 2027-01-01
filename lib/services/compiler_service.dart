@@ -98,9 +98,12 @@ Future<CompileOutcome> _invokeCompiler(
 
 /// Compiles a project with the best available engine.
 ///
-/// - `auto` uses pdfLaTeX (best compatibility). Documents that rely on
-///   XeLaTeX-only font setup are converted with a pdfLaTeX compatibility shim.
-/// - `pdflatex` compiles as-is.
+/// - `auto` uses pdfLaTeX and applies the compatibility shim whenever it
+///   changes something: XeLaTeX-only font/babel setup is adapted, Unicode
+///   symbols are mapped, and default `itemize` bullets use math symbols so the
+///   bundled fonts can render them.
+/// - `pdflatex` compiles as-is, retrying with the compatibility shim only for
+///   the known missing Text Companion font failure.
 /// - `xelatex` tries XeLaTeX first. The Siglum browser build currently fails to
 ///   initialize XeTeX's font database; in that case Refract automatically
 ///   retries with pdfLaTeX (plus the compatibility shim when needed).
@@ -119,14 +122,11 @@ Future<CompileOutcome> compileProject(
   }
 
   if (engine == 'auto') {
-    if (!needsXelatexCompatibility(main.content)) {
-      return _invokeCompiler(project, engine: 'pdflatex', onProgress: onProgress);
-    }
     final compat = makePdfLatexCompatible(main.content);
     if (!compat.changed) {
       return _invokeCompiler(project, engine: 'pdflatex', onProgress: onProgress);
     }
-    onProgress?.call('compat', 'Adapting XeLaTeX font setup for pdfLaTeX');
+    onProgress?.call('compat', 'Applying pdfLaTeX compatibility adjustments');
     final outcome = await _invokeCompiler(
       project,
       engine: 'pdflatex',
@@ -135,7 +135,7 @@ Future<CompileOutcome> compileProject(
     );
     if (outcome.success) {
       return outcome.withWarning(
-        'Compiled with pdfLaTeX. XeLaTeX font setup was adapted automatically (${compat.summary}).',
+        'Compiled with pdfLaTeX. Compatibility adjustments were applied automatically (${compat.summary}).',
         engine: 'pdflatex-compat',
       );
     }
@@ -143,7 +143,7 @@ Future<CompileOutcome> compileProject(
       success: false,
       log: outcome.log,
       error:
-          'This document uses XeLaTeX-only features that pdfLaTeX compatibility mode could not reproduce (${compat.summary}).\n'
+          'pdfLaTeX compatibility mode could not compile this document (${compat.summary}).\n'
           '${outcome.error.trim().isEmpty ? 'pdfLaTeX reported an unknown error.' : outcome.error.trim()}',
       engineUsed: 'pdflatex-compat',
     );
@@ -166,7 +166,7 @@ Future<CompileOutcome> compileProject(
     if (fallback.success) {
       return fallback.withWarning(
         'XeLaTeX could not start in this browser build, so Refract compiled with pdfLaTeX'
-        '${compat.changed ? ' after adapting XeLaTeX font setup (${compat.summary})' : ''}.',
+        '${compat.changed ? ' after compatibility adjustments (${compat.summary})' : ''}.',
         engine: 'pdflatex-fallback',
       );
     }
@@ -180,7 +180,25 @@ Future<CompileOutcome> compileProject(
     );
   }
 
-  return _invokeCompiler(project, engine: 'pdflatex', onProgress: onProgress);
+  final raw = await _invokeCompiler(project, engine: 'pdflatex', onProgress: onProgress);
+  if (raw.success) return raw;
+  if (!isMissingTextCompanionFontFailure(error: raw.error, log: raw.log)) return raw;
+  final compat = makePdfLatexCompatible(main.content);
+  if (!compat.changed) return raw;
+  onProgress?.call('compat', 'Adapting list labels for the bundled pdfLaTeX fonts');
+  final fallback = await _invokeCompiler(
+    project,
+    engine: 'pdflatex',
+    overrideMainContent: compat.source,
+    onProgress: onProgress,
+  );
+  if (fallback.success) {
+    return fallback.withWarning(
+      'Compiled with pdfLaTeX. Compatibility adjustments were applied automatically (${compat.summary}).',
+      engine: 'pdflatex-compat',
+    );
+  }
+  return fallback;
 }
 
 void resetCompiler() => _resetRaw();

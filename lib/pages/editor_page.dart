@@ -1247,7 +1247,55 @@ class _EditorPageState extends SignalState<EditorPage> {
     _scheduleBroadcast();
     _scrollChatSoon();
     Future.microtask(_syncThreadSelect);
+    await _completeAiTurn(prompt: prompt, project: updated, threadId: thread.id);
+  }
 
+  /// Re-runs the failed request in [failed] using the previous user prompt.
+  /// The error bubble is removed from the thread before sending again, so the
+  /// retried exchange does not duplicate the user's message.
+  Future<void> _retryAiMessage(ChatMessage failed) async {
+    if (_aiBusy.value) return;
+    final project = _project.value;
+    if (project == null) return;
+    final threads = List<ChatThread>.from(project.threads);
+    var threadIndex = threads.indexWhere((t) => t.messages.any((m) => m.id == failed.id));
+    if (threadIndex == -1) return;
+    final thread = threads[threadIndex];
+    final failedIndex = thread.messages.indexWhere((m) => m.id == failed.id);
+    var prompt = '';
+    for (var i = failedIndex - 1; i >= 0; i--) {
+      if (thread.messages[i].isUser) {
+        prompt = thread.messages[i].text;
+        break;
+      }
+    }
+    if (prompt.trim().isEmpty) return;
+    final remaining = [...thread.messages]..removeAt(failedIndex);
+    threads[threadIndex] = thread.copyWith(messages: remaining);
+    final now = DateTime.now().toUtc();
+    final updated = project.copyWith(threads: threads, updatedAt: now);
+    _update(() {
+      _project.value = updated;
+      _activeThreadId.value = thread.id;
+      _aiBusy.value = true;
+      _saving.value = 'saving';
+    });
+    _scheduleSave();
+    _scheduleBroadcast();
+    _scrollChatSoon();
+    Future.microtask(_syncThreadSelect);
+    await _completeAiTurn(prompt: prompt, project: updated, threadId: thread.id);
+  }
+
+  Future<void> _completeAiTurn({
+    required String prompt,
+    required Project project,
+    required String threadId,
+  }) async {
+    final thread = project.threads.firstWhere(
+      (t) => t.id == threadId,
+      orElse: () => ChatThread(id: threadId, title: _chatTitle(prompt), createdAt: DateTime.now().toUtc()),
+    );
     final settings = _controller.settings.value;
     final compileError = _compileResult.value != null && !_compileResult.value!.success
         ? _compileResult.value!.error
@@ -1260,7 +1308,7 @@ class _EditorPageState extends SignalState<EditorPage> {
       try {
         final messages = buildAiMessages(
           thread,
-          project: updated,
+          project: project,
           activeFile: _activeFile.value,
           compileError: compileError,
           compileLog: compileLog,
@@ -1300,8 +1348,8 @@ class _EditorPageState extends SignalState<EditorPage> {
     } else {
       await Future<void>.delayed(const Duration(milliseconds: 240));
       final local = localAssistantReply(
-        project: updated,
-        activeFile: _activeFile.value ?? updated.mainFile,
+        project: project,
+        activeFile: _activeFile.value ?? project.mainFile,
         prompt: prompt,
         compileError: compileError,
         compileLog: compileLog,
@@ -1319,7 +1367,7 @@ class _EditorPageState extends SignalState<EditorPage> {
     final current = _project.value;
     if (current != null) {
       final currentThreads = List<ChatThread>.from(current.threads);
-      final threadIndex = currentThreads.indexWhere((t) => t.id == thread.id);
+      final threadIndex = currentThreads.indexWhere((t) => t.id == threadId);
       if (threadIndex != -1) {
         final currentThread = currentThreads[threadIndex];
         currentThreads[threadIndex] = currentThread.copyWith(messages: [...currentThread.messages, reply]);
@@ -2995,6 +3043,24 @@ class _EditorPageState extends SignalState<EditorPage> {
             if (message.isError) const Icon('alert', size: 15),
             Component.text(message.text),
           ], classes: 'msg-bubble assistant ${message.isError ? 'error' : ''}'),
+          if (message.isError)
+            div(
+              [
+                button(
+                  [const Icon('refresh', size: 12), Component.text('Retry')],
+                  classes: 'btn btn-outline btn-xs',
+                  attributes: {
+                    'type': 'button',
+                    'title': 'Try this prompt again',
+                    'aria-label': 'Retry AI request',
+                    'data-testid': 'ai-retry',
+                    if (_aiBusy.value) 'disabled': 'disabled',
+                  },
+                  onClick: _aiBusy.value ? null : () => unawaited(_retryAiMessage(message)),
+                ),
+              ],
+              classes: 'msg-retry',
+            ),
           for (final proposal in message.proposals) _proposalCard(proposal),
         ], classes: 'msg-stack'),
       ],

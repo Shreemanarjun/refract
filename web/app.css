@@ -4610,3 +4610,9 @@ textarea.input {
   font-size: 10px;
   line-height: 1.35;
 }
+
+
+.msg-retry {
+  display: flex;
+  margin-top: 1px;
+}

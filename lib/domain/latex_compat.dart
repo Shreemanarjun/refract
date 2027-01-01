@@ -9,21 +9,32 @@ class LatexCompatResult {
   const LatexCompatResult({
     required this.source,
     this.removedPackages = const [],
+    this.removedOptions = const [],
     this.removedCommands = 0,
     this.unicodeReplacements = 0,
+    this.patchedItemize = false,
   });
 
   final String source;
   final List<String> removedPackages;
+  final List<String> removedOptions;
   final int removedCommands;
   final int unicodeReplacements;
+  final bool patchedItemize;
 
-  bool get changed => removedPackages.isNotEmpty || removedCommands > 0 || unicodeReplacements > 0;
+  bool get changed =>
+      removedPackages.isNotEmpty ||
+      removedOptions.isNotEmpty ||
+      removedCommands > 0 ||
+      unicodeReplacements > 0 ||
+      patchedItemize;
 
   String get summary {
     final parts = <String>[];
     if (removedPackages.isNotEmpty) parts.add('removed ${removedPackages.toSet().join(', ')}');
-    if (removedCommands > 0) parts.add('$removedCommands font command${removedCommands == 1 ? '' : 's'}');
+    if (removedOptions.isNotEmpty) parts.add('removed babel ${removedOptions.toSet().join(', ')}');
+    if (removedCommands > 0) parts.add('$removedCommands font/language command${removedCommands == 1 ? '' : 's'}');
+    if (patchedItemize) parts.add('mapped itemize bullets to math symbols');
     if (unicodeReplacements > 0) parts.add('$unicodeReplacements Unicode symbol${unicodeReplacements == 1 ? '' : 's'}');
     return parts.join(', ');
   }
@@ -63,6 +74,7 @@ const _xelatexOnlyCommands = {
   'setotherlanguages',
   'setmainlanguage',
   'babelfont',
+  'babelprovide',
   'setCJKmainfont',
   'setCJKsansfont',
   'setCJKmonofont',
@@ -72,7 +84,8 @@ const _xelatexOnlyCommands = {
 
 final _xelatexIndicator = RegExp(
   r'\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*(?:fontspec|unicode-math|polyglossia|xeCJK|mathspec)[^}]*\}'
-  r'|\\(?:setmainfont|setsansfont|setmonofont|setmathfont|setromanfont|setmathrm|newfontfamily|newfontface|fontspec|defaultfontfeatures)\b',
+  r'|\\(?:setmainfont|setsansfont|setmonofont|setmathfont|setromanfont|setmathrm|newfontfamily|newfontface|fontspec|defaultfontfeatures|babelfont|babelprovide)\b'
+  r'|\\usepackage\s*\[[^\]]*\bbidi\s*=[^\]]*\]\s*\{[^}]*\bbabel\b',
 );
 
 bool needsXelatexCompatibility(String source) => _xelatexIndicator.hasMatch(source);
@@ -185,6 +198,48 @@ String _stripXelatexPackages(String source, List<String> removed) {
   });
 }
 
+String _sanitizeBabelOptions(String source, List<String> removedOptions) {
+  final command = RegExp(r'\\(?:usepackage|RequirePackage)(\s*\[([^\]]*)\])?\s*\{([^}]*)\}');
+  return source.replaceAllMapped(command, (match) {
+    final rawOptions = match.group(2);
+    if (rawOptions == null) return match.group(0)!;
+    final packages = match.group(3)!.split(',').map((p) => p.trim()).toList();
+    if (!packages.contains('babel')) return match.group(0)!;
+    final options = rawOptions.split(',').map((o) => o.trim()).where((o) => o.isNotEmpty).toList();
+    final kept = <String>[];
+    for (final option in options) {
+      final lower = option.toLowerCase();
+      if (lower.startsWith('bidi=')) {
+        if (lower != 'bidi=default') removedOptions.add(option);
+      } else {
+        kept.add(option);
+      }
+    }
+    if (kept.length == options.length) return match.group(0)!;
+    final sanitized = kept.isEmpty ? '' : '[${kept.join(', ')}]';
+    return '\\usepackage$sanitized{${packages.join(', ')}}';
+  });
+}
+
+/// pdfTeX in the browser bundle lacks the Text Companion fonts (`tcrm*`), so
+/// the default `itemize` bullets fail with "Font tcrm1095 not found". Map the
+/// four default bullet labels to math symbols that ship with Computer Modern.
+const String _itemizeBulletFix = r'''\renewcommand{\labelitemi}{\ensuremath{\bullet}}
+\renewcommand{\labelitemii}{\ensuremath{\circ}}
+\renewcommand{\labelitemiii}{\ensuremath{\ast}}
+\renewcommand{\labelitemiv}{\ensuremath{\cdot}}''';
+
+bool needsItemizeBulletFix(String source) =>
+    source.contains(r'\begin{itemize}') &&
+    source.contains(r'\begin{document}') &&
+    !source.contains(r'\labelitemi}{\ensuremath{\bullet}}');
+
+String _injectItemizeBulletFix(String source) {
+  if (!needsItemizeBulletFix(source)) return source;
+  final docIndex = source.indexOf(r'\begin{document}');
+  return source.replaceRange(docIndex, docIndex, '$_itemizeBulletFix\n');
+}
+
 String _stripXelatexCommands(String source, List<String> removedCommands) {
   final command = RegExp(r'\\([A-Za-z@]+)');
   final buffer = StringBuffer();
@@ -245,8 +300,10 @@ String _stripXelatexCommands(String source, List<String> removedCommands) {
 /// Rewrites a XeLaTeX-leaning source file so pdfLaTeX can compile it.
 LatexCompatResult makePdfLatexCompatible(String source) {
   final removedPackages = <String>[];
+  final removedOptions = <String>[];
   final removedCommands = <String>[];
   var text = _stripXelatexPackages(source, removedPackages);
+  text = _sanitizeBabelOptions(text, removedOptions);
   text = _stripXelatexCommands(text, removedCommands);
   var replacements = 0;
   final buffer = StringBuffer();
@@ -262,12 +319,23 @@ LatexCompatResult makePdfLatexCompatible(String source) {
   }
   // Tidy up lines that only held a removed command, collapsing 3+ blank lines.
   var cleaned = buffer.toString().replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n{4,}'), '\n\n');
+  final patchedItemize = needsItemizeBulletFix(cleaned);
+  if (patchedItemize) cleaned = _injectItemizeBulletFix(cleaned);
   return LatexCompatResult(
     source: cleaned,
     removedPackages: removedPackages,
+    removedOptions: removedOptions,
     removedCommands: removedCommands.length,
     unicodeReplacements: replacements,
+    patchedItemize: patchedItemize,
   );
+}
+
+/// True when pdfTeX failed because the browser bundle lacks the Text Companion
+/// font used by default list bullets (for example `tcrm1095`).
+bool isMissingTextCompanionFontFailure({required String error, required String log}) {
+  final combined = '$error\n$log';
+  return RegExp(r'(?:file|Font)\s+tcrm\d+').hasMatch(combined);
 }
 
 /// True when a failed compile is the known browser XeLaTeX font-database failure.

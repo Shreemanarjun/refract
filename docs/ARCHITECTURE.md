@@ -78,8 +78,9 @@ Pure Dart, VM-testable (`dart test`):
 1. `tool/compiler/bridge-entry.js` bundles `@siglum/engine` (esbuild, IIFE) into `web/compiler/bridge.js`; `web/compiler/worker.js` is copied from the package. The bridge exposes `window.RefractCompiler.compile(requestJson, onEvent)` and `reset()`.
 2. `lib/services/compiler_service.dart` calls it through `dart:js_interop` with `{mainFile, engine, files: {path: {text} | {base64}}}`.
 3. The bridge resolves the hosted TeX Live 2026 runtime via Siglum's signed manifest (`packages.siglum.org`), mounts project files into the WASM VFS, compiles, runs BibTeX when requested, and returns a Blob URL + log + byte count.
-   - **Auto** uses pdfLaTeX. Documents fingerprinted as XeLaTeX-leaning (`fontspec`, `unicode-math`, `polyglossia`, font setup commands, Unicode math) are rewritten by `makePdfLatexCompatible` (drop XeLaTeX-only packages/commands, map Greek/math/typography to LaTeX) and compiled with pdfLaTeX; success shows a visible compatibility notice.
-   - **Explicit XeLaTeX** is attempted first; the Siglum browser build currently fails to initialize XeTeX's font database (`cannot read font names`, exit 3). Refract detects that exact failure, retries with pdfLaTeX (with the compatibility shim when needed), and reports the fallback. Real XeLaTeX syntax errors are returned as-is.
+   - **Auto** uses pdfLaTeX and runs `makePdfLatexCompatible` first. It drops XeLaTeX-only packages/commands (`fontspec`, `unicode-math`, `polyglossia`, `babelprovide`, `babelfont`, etc.), removes `bidi=` options from `babel` (pdfLaTeX only supports `bidi=default`), maps Greek/math/typography Unicode to LaTeX, and maps default `itemize` bullet labels to math symbols because the bundled pdfLaTeX fonts omit the Text Companion (`tcrm*`) font that default bullets request. Any change is compiled with pdfLaTeX and shown as a visible compatibility notice; unchanged documents compile raw.
+   - **Explicit XeLaTeX** is attempted first; the Siglum browser build currently fails to initialize XeTeX's font database (`cannot read font names`, exit 3). Refract detects that exact failure, retries with pdfLaTeX (with the compatibility shim), and reports the fallback. Real XeLaTeX syntax errors are returned as-is.
+   - **Explicit pdfLaTeX** compiles raw first and retries with the shim only for the known missing Text Companion font failure.
 4. The PDF URL is shown in a native browser PDF iframe; no PDF leaves the machine. Output and logs are cached by Siglum's OPFS/IndexedDB layer for subsequent compiles.
 5. First compile downloads runtime assets; UI shows live progress events. Errors surface the message + log tail with **Fix with AI** and **Retry**.
 
@@ -98,6 +99,8 @@ Sampling parameters (`temperature`) are omitted for compatibility with reasoning
 **Live model lists:** `buildModelListRequest` / `parseModelList` / `listAiModels` support all three providers. OpenCode Go calls `GET https://opencode.ai/inference/go/v1/models` directly (CORS is allowed; filters to `type == "chat"`), ChatGPT calls `GET {base}/models`, Claude calls `GET {base}/models?limit=100`. Settings fetches on demand (or on open when a key exists) and offers a select of returned IDs alongside the editable model field.
 
 **Auto-apply:** when `AppSettings.autoApplyAiEdits` is on (AI panel checkbox), valid AI proposals are written to the live project immediately after a single Undo snapshot; otherwise each proposal waits for Apply/Dismiss.
+
+**Failure retry:** provider/network errors become an error bubble with a **Retry** button. Retrying removes the failed bubble, looks up the preceding user prompt in that thread, and re-runs the request with the current settings (so a fixed key/base URL takes effect immediately) without duplicating the user's message.
 
 ### OpenCode Go proxy (Dart / Dox)
 

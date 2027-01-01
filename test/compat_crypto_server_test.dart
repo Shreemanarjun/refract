@@ -49,7 +49,13 @@ Body stays identical.
     });
 
     test('drops empty usepackage commands left after filtering', () {
-      final result = makePdfLatexCompatible(r'\documentclass{article}' '\n' r'\usepackage{fontspec}' '\n' r'\begin{document}x\end{document}');
+      final result = makePdfLatexCompatible(
+        r'\documentclass{article}'
+        '\n'
+        r'\usepackage{fontspec}'
+        '\n'
+        r'\begin{document}x\end{document}',
+      );
       expect(result.source, isNot(contains('usepackage')));
       expect(result.source, contains(r'\documentclass{article}'));
     });
@@ -75,8 +81,104 @@ Body stays identical.
     });
 
     test('handles nested braces inside font commands', () {
-      final result = makePdfLatexCompatible(r'\setmainfont{Family \textbf{Bold}}' '\n' 'Body');
+      final result = makePdfLatexCompatible(
+        r'\setmainfont{Family \textbf{Bold}}'
+        '\n'
+        'Body',
+      );
       expect(result.source.trim(), 'Body');
+    });
+
+    test('sanitizes babel XeLaTeX options and strips babel font/language setup', () {
+      const source = r'''\documentclass{article}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Sans}
+\begin{document}Hello\end{document}''';
+      final result = makePdfLatexCompatible(source);
+      expect(result.source, contains(r'\usepackage[english, provide=*]{babel}'));
+      expect(result.source, isNot(contains('bidi=basic')));
+      expect(result.source, isNot(contains(r'\babelprovide')));
+      expect(result.source, isNot(contains(r'\babelfont')));
+      expect(result.removedOptions, ['bidi=basic']);
+      expect(result.removedCommands, 2);
+      expect(result.summary, contains('babel bidi=basic'));
+      expect(needsXelatexCompatibility(r'\usepackage[english, bidi=basic]{babel}'), isTrue);
+      expect(needsXelatexCompatibility(r'\babelprovide[import]{english}'), isTrue);
+      expect(needsXelatexCompatibility(r'\babelfont{rm}{Noto Sans}'), isTrue);
+      expect(needsXelatexCompatibility(r'\usepackage[english]{babel}'), isFalse);
+    });
+
+    test('maps default itemize bullets to math symbols and is idempotent', () {
+      const itemize = r'''\documentclass{article}
+\begin{document}
+\begin{itemize}\item One\end{itemize}
+\end{document}''';
+      final result = makePdfLatexCompatible(itemize);
+      expect(result.patchedItemize, isTrue);
+      expect(result.changed, isTrue);
+      expect(result.source, contains(r'\renewcommand{\labelitemi}{\ensuremath{\bullet}}'));
+      expect(result.source, contains(r'\renewcommand{\labelitemii}{\ensuremath{\circ}}'));
+      expect(result.source, contains(r'\renewcommand{\labelitemiii}{\ensuremath{\ast}}'));
+      expect(result.source, contains(r'\renewcommand{\labelitemiv}{\ensuremath{\cdot}}'));
+      expect(result.source, contains(r'\begin{itemize}'));
+      expect(result.summary, contains('itemize'));
+      expect(
+        result.source.indexOf(r'\renewcommand{\labelitemi}'),
+        lessThan(result.source.indexOf(r'\begin{document}')),
+      );
+      final again = makePdfLatexCompatible(result.source);
+      expect(again.patchedItemize, isFalse);
+      expect(again.changed, isFalse);
+      expect(
+        makePdfLatexCompatible(r'\documentclass{article}\begin{document}No lists\end{document}').patchedItemize,
+        isFalse,
+      );
+    });
+
+    test('transforms a resume-style XeLaTeX document into a pdfLaTeX-compilable source', () {
+      const resume = r'''\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=1.6cm]{geometry}
+\usepackage{fontspec}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Sans}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\begin{document}
+\begin{itemize}[leftmargin=0em, label={}, itemsep=2pt]
+\item \textbf{Languages:} Java
+\end{itemize}
+\begin{itemize}
+\item One
+\end{itemize}
+\end{document}''';
+      final result = makePdfLatexCompatible(resume);
+      expect(result.removedPackages, ['fontspec']);
+      expect(result.removedOptions, ['bidi=basic']);
+      expect(result.patchedItemize, isTrue);
+      expect(result.source, isNot(contains('fontspec')));
+      expect(result.source, isNot(contains('bidi=basic')));
+      expect(result.source, isNot(contains('babelprovide')));
+      expect(result.source, isNot(contains('babelfont')));
+      expect(result.source, contains(r'\usepackage[english, provide=*]{babel}'));
+      expect(result.source, contains(r'\usepackage{enumitem}'));
+      expect(result.source, contains(r'\labelitemi}{\ensuremath{\bullet}}'));
+      expect(result.source, contains(r'\begin{document}'));
+      expect(result.changed, isTrue);
+    });
+
+    test('recognises missing Text Companion font failures used by default itemize labels', () {
+      expect(
+        isMissingTextCompanionFontFailure(
+          error: '/main.tex: pdfTeX error: /bin/busytex (file tcrm1095): Font tcrm1095 at 600 not found',
+          log: '',
+        ),
+        isTrue,
+      );
+      expect(isMissingTextCompanionFontFailure(error: 'Font tcrm1000 at 600 not found', log: ''), isTrue);
+      expect(isMissingTextCompanionFontFailure(error: 'Undefined control sequence', log: 'This is pdfTeX'), isFalse);
     });
 
     test('recognises the known browser XeLaTeX font-database failure only', () {
@@ -87,19 +189,29 @@ Body stays identical.
         ),
         isTrue,
       );
-      expect(isXelatexEngineFailure(error: 'TeX compilation failed for /main.tex (exit code 1)', log: 'This is pdfTeX'), isFalse);
+      expect(
+        isXelatexEngineFailure(error: 'TeX compilation failed for /main.tex (exit code 1)', log: 'This is pdfTeX'),
+        isFalse,
+      );
       expect(isXelatexEngineFailure(error: '/main.tex:3: Undefined control sequence.', log: 'This is XeTeX'), isFalse);
-      expect(explainXelatexFailure(error: 'exit code 3', log: 'This is XeTeX; cannot read font names'), contains('pdfLaTeX compatibility mode'));
+      expect(
+        explainXelatexFailure(error: 'exit code 3', log: 'This is XeTeX; cannot read font names'),
+        contains('pdfLaTeX compatibility mode'),
+      );
     });
   });
 
   group('Encrypted workspace codec', () {
-    Future<String> fakeEncrypt(String projectId, List<ChatThread> threads) async => 'ENC:${base64Url.encode(utf8.encode('$projectId|${jsonEncode(threads.map((t) => t.toJson()).toList())}'))}';
+    Future<String> fakeEncrypt(String projectId, List<ChatThread> threads) async =>
+        'ENC:${base64Url.encode(utf8.encode('$projectId|${jsonEncode(threads.map((t) => t.toJson()).toList())}'))}';
     Future<List<ChatThread>> fakeDecrypt(String projectId, String ciphertext) async {
       final decoded = utf8.decode(base64Url.decode(ciphertext.substring(4)));
       final parts = decoded.split('|');
       expect(parts.first, projectId);
-      return [for (final raw in jsonDecode(parts.sublist(1).join('|')) as List) ChatThread.fromJson(Map<String, dynamic>.from(raw))];
+      return [
+        for (final raw in jsonDecode(parts.sublist(1).join('|')) as List)
+          ChatThread.fromJson(Map<String, dynamic>.from(raw)),
+      ];
     }
 
     ProjectWithThreads make() {
@@ -125,7 +237,10 @@ Body stays identical.
 
     test('never writes plaintext chat titles or messages, but round-trips them', () async {
       final (project, settings) = make();
-      final encoded = await encodeWorkspaceEncrypted(WorkspaceSnapshot(projects: [project], settings: settings), fakeEncrypt);
+      final encoded = await encodeWorkspaceEncrypted(
+        WorkspaceSnapshot(projects: [project], settings: settings),
+        fakeEncrypt,
+      );
       expect(encoded, isNot(contains('Secret research question')));
       expect(encoded, isNot(contains('Private draft')));
       expect(encoded, contains('encryptedThreads'));
@@ -146,13 +261,19 @@ Body stays identical.
         mainFile: 'main.tex',
         files: {'main.tex': const ProjectFile(path: 'main.tex', content: 'x')},
       );
-      final encoded = await encodeWorkspaceEncrypted(WorkspaceSnapshot(projects: [project], settings: const AppSettings()), fakeEncrypt);
+      final encoded = await encodeWorkspaceEncrypted(
+        WorkspaceSnapshot(projects: [project], settings: const AppSettings()),
+        fakeEncrypt,
+      );
       expect(encoded, isNot(contains('encryptedThreads')));
     });
 
     test('decrypt failure keeps files and settings while dropping unreadable chats', () async {
       final (project, settings) = make();
-      final encoded = await encodeWorkspaceEncrypted(WorkspaceSnapshot(projects: [project], settings: settings), fakeEncrypt);
+      final encoded = await encodeWorkspaceEncrypted(
+        WorkspaceSnapshot(projects: [project], settings: settings),
+        fakeEncrypt,
+      );
       final decoded = (await decodeWorkspaceEncrypted(encoded, (id, ct) async => throw StateError('wrong key')))!;
       expect(decoded.projects.single.files['main.tex']!.content, 'main');
       expect(decoded.projects.single.threads, isEmpty);
@@ -177,7 +298,12 @@ Body stays identical.
         return http.Response('{}', 200);
       });
       final result = await proxyOpenCodeGo(
-        payload: {'model': 'glm-5.3', 'messages': [{'role': 'user', 'content': 'Hi'}]},
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
         authorization: 'Bearer short',
         client: client,
       );
@@ -188,9 +314,22 @@ Body stays identical.
 
     test('validates model and messages', () async {
       final client = MockClient((_) async => http.Response('{}', 200));
-      final noMessages = await proxyOpenCodeGo(payload: {'model': 'glm-5.3', 'messages': []}, authorization: 'Bearer oc_test_key_123456', client: client);
+      final noMessages = await proxyOpenCodeGo(
+        payload: {'model': 'glm-5.3', 'messages': []},
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+      );
       expect(noMessages.status, 400);
-      final noModel = await proxyOpenCodeGo(payload: {'model': '', 'messages': [{'role': 'user', 'content': 'Hi'}]}, authorization: 'Bearer oc_test_key_123456', client: client);
+      final noModel = await proxyOpenCodeGo(
+        payload: {
+          'model': '',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
+        authorization: 'Bearer oc_test_key_123456',
+        client: client,
+      );
       expect(noModel.status, 400);
     });
 
@@ -198,7 +337,11 @@ Body stays identical.
       late http.Request captured;
       final client = MockClient((request) async {
         captured = request;
-        return http.Response('{"choices":[{"message":{"content":"ok"}}]}', 200, headers: {'content-type': 'application/json'});
+        return http.Response(
+          '{"choices":[{"message":{"content":"ok"}}]}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       });
       final result = await proxyOpenCodeGo(
         payload: {
@@ -230,10 +373,19 @@ Body stays identical.
       late http.Request captured;
       final client = MockClient((request) async {
         captured = request;
-        return http.Response('{"error":{"message":"Invalid credential"}}', 401, headers: {'content-type': 'application/json'});
+        return http.Response(
+          '{"error":{"message":"Invalid credential"}}',
+          401,
+          headers: {'content-type': 'application/json'},
+        );
       });
       final result = await proxyOpenCodeGo(
-        payload: {'model': 'glm-5.3', 'messages': [{'role': 'user', 'content': 'Hi'}]},
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
         authorization: 'Bearer oc_test_key_123456',
         sessionHeader: 'bad session with spaces',
         client: client,
@@ -246,7 +398,12 @@ Body stays identical.
     test('maps network failures to 502', () async {
       final client = MockClient((_) async => throw http.ClientException('offline'));
       final result = await proxyOpenCodeGo(
-        payload: {'model': 'glm-5.3', 'messages': [{'role': 'user', 'content': 'Hi'}]},
+        payload: {
+          'model': 'glm-5.3',
+          'messages': [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+        },
         authorization: 'Bearer oc_test_key_123456',
         client: client,
       );

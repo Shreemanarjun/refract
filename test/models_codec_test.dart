@@ -254,7 +254,10 @@ void main() {
         files: {'main.tex': const ProjectFile(path: 'main.tex', content: 'x')},
       );
       final encoded = encodeWorkspace(
-        WorkspaceSnapshot(projects: [project], settings: const AppSettings(theme: 'dark', aiProvider: 'opencode-go', aiApiKey: 'k')),
+        WorkspaceSnapshot(
+          projects: [project],
+          settings: const AppSettings(theme: 'dark', aiProvider: 'opencode-go', aiApiKey: 'k'),
+        ),
       );
       final decoded = decodeWorkspace(encoded)!;
       expect(decoded.projects.single.name, 'One');

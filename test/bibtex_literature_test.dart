@@ -73,7 +73,9 @@ void main() {
     });
 
     test('is resilient to trailing commas and unknown fields', () {
-      final entry = parseBibtex(r'@inproceedings{k, author={A and B}, title={T}, booktitle={Venue}, custom={x}, year={2022},}').single;
+      final entry = parseBibtex(
+        r'@inproceedings{k, author={A and B}, title={T}, booktitle={Venue}, custom={x}, year={2022},}',
+      ).single;
       expect(entry.type, 'inproceedings');
       expect(entry.venue, 'Venue');
       expect(entry.fields['custom'], 'x');
@@ -115,7 +117,11 @@ void main() {
   group('Citation keys', () {
     test('build author + year + significant title word', () {
       expect(
-        generateCitationKey(author: 'Vaswani, Ashish and Shazeer, Noam', year: '2017', title: 'Attention Is All You Need'),
+        generateCitationKey(
+          author: 'Vaswani, Ashish and Shazeer, Noam',
+          year: '2017',
+          title: 'Attention Is All You Need',
+        ),
         'vaswani2017attention',
       );
       expect(generateCitationKey(author: 'Jane Doe', year: '2024', title: 'The Study of Things'), 'doe2024study');
@@ -124,7 +130,10 @@ void main() {
     });
 
     test('deduplicates keys with letter suffixes then numeric fallback', () {
-      expect(generateCitationKey(author: 'Doe, Jane', year: '2024', title: 'Graphs', taken: {'doe2024graphs'}), 'doe2024graphsb');
+      expect(
+        generateCitationKey(author: 'Doe, Jane', year: '2024', title: 'Graphs', taken: {'doe2024graphs'}),
+        'doe2024graphsb',
+      );
       final many = {for (var i = 0; i < 26; i++) 'doe2024graphs${String.fromCharCode(98 + i)}'}..add('doe2024graphs');
       expect(generateCitationKey(author: 'Doe, Jane', year: '2024', title: 'Graphs', taken: many), 'doe2024graphs-2');
     });
@@ -194,7 +203,12 @@ void main() {
     test('handles empty and malformed OpenAlex responses', () {
       expect(parseOpenAlexWorks({}), isEmpty);
       expect(parseOpenAlexWorks({'results': 'nope'}), isEmpty);
-      expect(parseOpenAlexWorks({'results': [null, 3, 'x']}), isEmpty);
+      expect(
+        parseOpenAlexWorks({
+          'results': [null, 3, 'x'],
+        }),
+        isEmpty,
+      );
     });
 
     test('creates a BibTeX entry from an OpenAlex paper', () {
@@ -248,7 +262,10 @@ void main() {
             'is-referenced-by-count': 200000,
           },
           {'title': []},
-          {'title': ['No Date'], 'issued': <String, dynamic>{}},
+          {
+            'title': ['No Date'],
+            'issued': <String, dynamic>{},
+          },
         ],
       },
     };
@@ -274,7 +291,10 @@ void main() {
       final project = projectWith({
         'main.tex': const ProjectFile(path: 'main.tex', content: r'\label{sec:intro}\label{eq:main}\label{sec:intro}'),
         'refs.bib': const ProjectFile(path: 'refs.bib', content: '@article{a, title={A}}\n@article{b, title={B}}'),
-        'more.bib': const ProjectFile(path: 'more.bib', content: '@article{b, title={Duplicate B}}\n@book{c, title={C}}'),
+        'more.bib': const ProjectFile(
+          path: 'more.bib',
+          content: '@article{b, title={Duplicate B}}\n@book{c, title={C}}',
+        ),
         'binary.bib': const ProjectFile(path: 'binary.bib', content: 'not parsed', isBinary: true),
       });
       final entries = projectBibEntries(project);
@@ -291,7 +311,9 @@ void main() {
       expect(created.files.containsKey('references.bib'), isTrue);
       expect(created.files['references.bib']!.content, contains('@article{k1,'));
 
-      final updated = appendBibEntries(created, [const BibEntry(key: 'k2', type: 'book', fields: {'title': '{U}'})]);
+      final updated = appendBibEntries(created, [
+        const BibEntry(key: 'k2', type: 'book', fields: {'title': '{U}'}),
+      ]);
       final content = updated.files['references.bib']!.content;
       expect(content, contains('@article{k1,'));
       expect(content, contains('@book{k2,'));

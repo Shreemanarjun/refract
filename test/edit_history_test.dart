@@ -22,7 +22,12 @@ Project edit(Project project, String content, {required String label, String? ke
     files[newPath] = file.copyWith(path: newPath, content: content);
     return base.copyWith(files: files, mainFile: newPath);
   }
-  return base.copyWith(files: {...base.files, 'main.tex': ProjectFile(path: 'main.tex', content: content)});
+  return base.copyWith(
+    files: {
+      ...base.files,
+      'main.tex': ProjectFile(path: 'main.tex', content: content),
+    },
+  );
 }
 
 void main() {
@@ -53,11 +58,29 @@ void main() {
     final original = projectWith('a');
     var current = edit(original, 'ab', label: 'Edit main.tex', key: 'type:main.tex', now: t0);
     expect(current.undoHistory.length, 1);
-    current = edit(current, 'abc', label: 'Edit main.tex', key: 'type:main.tex', now: t0.add(const Duration(seconds: 1)));
+    current = edit(
+      current,
+      'abc',
+      label: 'Edit main.tex',
+      key: 'type:main.tex',
+      now: t0.add(const Duration(seconds: 1)),
+    );
     expect(current.undoHistory.length, 1, reason: 'typing burst shares one snapshot');
-    current = edit(current, 'abcd', label: 'Edit main.tex', key: 'type:main.tex', now: t0.add(const Duration(seconds: 10)));
+    current = edit(
+      current,
+      'abcd',
+      label: 'Edit main.tex',
+      key: 'type:main.tex',
+      now: t0.add(const Duration(seconds: 10)),
+    );
     expect(current.undoHistory.length, 2, reason: 'pause starts a new snapshot');
-    current = edit(current, 'abcd!', label: 'Edit refs.bib', key: 'type:refs.bib', now: t0.add(const Duration(seconds: 11)));
+    current = edit(
+      current,
+      'abcd!',
+      label: 'Edit refs.bib',
+      key: 'type:refs.bib',
+      now: t0.add(const Duration(seconds: 11)),
+    );
     expect(current.undoHistory.length, 3, reason: 'different file splits');
 
     final undoOnce = undoProject(current).project;
@@ -83,7 +106,13 @@ void main() {
     var current = edit(projectWith('a'), 'ab', label: 'Typing', key: 'type:main.tex', now: t0);
     final undone = undoProject(current).project;
     expect(undone.files['main.tex']!.content, 'a');
-    final typed = edit(undone, 'ac', label: 'Typing', key: 'type:main.tex', now: t0.add(const Duration(milliseconds: 200)));
+    final typed = edit(
+      undone,
+      'ac',
+      label: 'Typing',
+      key: 'type:main.tex',
+      now: t0.add(const Duration(milliseconds: 200)),
+    );
     expect(typed.undoHistory.length, 1);
     expect(typed.canRedo, isFalse);
     expect(undoProject(typed).project.files['main.tex']!.content, 'a');
@@ -104,7 +133,12 @@ void main() {
   test('history respects entry and byte limits, keeping the newest snapshots', () {
     var current = projectWith('start');
     for (var i = 0; i < 6; i++) {
-      current = edit(current, 'state-$i', label: 'Edit $i', now: t0.add(Duration(seconds: i * 5)));
+      current = edit(
+        current,
+        'state-$i',
+        label: 'Edit $i',
+        now: t0.add(Duration(seconds: i * 5)),
+      );
     }
     expect(current.undoHistory.length, 6);
     final limited = pushUndo(current, label: 'Latest', maxEntries: 3, now: t0.add(const Duration(minutes: 1)));
@@ -133,9 +167,17 @@ void main() {
   });
 
   test('history round-trips through project JSON', () {
-    final edited = edit(projectWith('one', extra: '@article{k, title={T}}'), 'two', label: 'Edit main.tex', key: 'type:main.tex', now: t0);
+    final edited = edit(
+      projectWith('one', extra: '@article{k, title={T}}'),
+      'two',
+      label: 'Edit main.tex',
+      key: 'type:main.tex',
+      now: t0,
+    );
     final undone = undoProject(edited).project;
-    final restored = Project.fromJson(edited.toJson()..['redoHistory'] = undone.redoHistory.map((h) => h.toJson()).toList());
+    final restored = Project.fromJson(
+      edited.toJson()..['redoHistory'] = undone.redoHistory.map((h) => h.toJson()).toList(),
+    );
     expect(restored.undoHistory.single.label, 'Edit main.tex');
     expect(restored.undoHistory.single.files['main.tex']!.content, 'one');
     expect(Project.fromJson(undone.toJson()).undoHistory, isEmpty);

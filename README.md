@@ -164,7 +164,7 @@ See [docs/AGENTS.md](docs/AGENTS.md) for the workflow and hand-off contract.
 - **Collaboration is local-browser.** Live sync uses `BroadcastChannel` across tabs in the same browser profile; share links send a static compressed snapshot, not real-time cross-device sync.
 - **Storage is bounded by the browser.** Projects, binary assets, chats, snapshots, and keys live in `localStorage` (about 4 MB of project content is enforced in-app). Export `.zip` for backups.
 - **Share links carry the project.** Text compresses well; image-heavy projects exceed 20,000 characters and the UI warns that chat apps may truncate the link. Prefer `.zip` for large papers.
-- **AI output is a proposal, not truth.** Local rules are intentionally mechanical; hosted models can be wrong. Every edit requires approval, and citation claims should be verified by the author.
+- **AI output is a proposal, not truth.** Local rules are intentionally mechanical; hosted models can be wrong. By default every edit requires approval (Auto-apply can be enabled per browser), failed requests show a Retry button, and citation claims should be verified by the author.
 - **No Prism import.** Refract can import an exported LaTeX project as `.zip`, but it cannot read Prism's proprietary export automatically.
 - **TeX features.** On-demand package fetching and BibTeX work through Siglum; features needing external tools (shell-escape, Biber, SVG/EPS inclusion) are outside the WASM engine's scope.
 

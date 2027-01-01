@@ -22,7 +22,10 @@ Project makeProject() {
     mainFile: 'main.tex',
     templateId: 'research',
     files: {
-      'main.tex': const ProjectFile(path: 'main.tex', content: '\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n'),
+      'main.tex': const ProjectFile(
+        path: 'main.tex',
+        content: '\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n',
+      ),
       'sections/method.tex': const ProjectFile(path: 'sections/method.tex', content: 'Method text'),
       'figures/plot.png': const ProjectFile(path: 'figures/plot.png', content: 'iVBORw0KGgo=', isBinary: true),
       'refs.bib': const ProjectFile(path: 'refs.bib', content: '@article{k, title={T}}'),
@@ -78,7 +81,10 @@ void main() {
       expect(() => decodeShareCode(valid.substring(0, valid.length ~/ 2)), throwsA(isA<FormatException>()));
       expect(() => decodeShareCode('A' * (maxShareCodeLength + 1)), throwsA(isA<FormatException>()));
       // Valid base64 that is not gzip.
-      expect(() => decodeShareCode(base64Url.encode(utf8.encode('plain text')).replaceAll('=', '')), throwsA(isA<FormatException>()));
+      expect(
+        () => decodeShareCode(base64Url.encode(utf8.encode('plain text')).replaceAll('=', '')),
+        throwsA(isA<FormatException>()),
+      );
     });
 
     test('rejects gzip payloads without files or without a tex file', () {
@@ -86,13 +92,15 @@ void main() {
           base64Url.encode(const GZipEncoder().encodeBytes(utf8.encode(jsonEncode(payload)))).replaceAll('=', '');
       expect(() => decodeShareCode(encodePayload({'v': 1, 'name': 'x', 'files': []})), throwsA(isA<FormatException>()));
       expect(
-        () => decodeShareCode(encodePayload({
-          'v': 1,
-          'name': 'x',
-          'files': [
-            {'path': 'README.md', 'content': 'hi'},
-          ],
-        })),
+        () => decodeShareCode(
+          encodePayload({
+            'v': 1,
+            'name': 'x',
+            'files': [
+              {'path': 'README.md', 'content': 'hi'},
+            ],
+          }),
+        ),
         throwsA(isA<FormatException>()),
       );
       expect(() => decodeShareCode(encodePayload({'v': 2, 'files': []})), throwsA(isA<FormatException>()));
@@ -118,7 +126,10 @@ void main() {
       };
       expect(findMainFile(files({'chapters/a.tex': '', 'main.tex': ''})), 'main.tex');
       expect(findMainFile(files({'a.tex': 'text', 'paper.tex': r'\documentclass{article}'})), 'paper.tex');
-      expect(findMainFile(files({'chapters/ch1.tex': r'\documentclass{book}', 'chapters/ch2.tex': ''})), 'chapters/ch1.tex');
+      expect(
+        findMainFile(files({'chapters/ch1.tex': r'\documentclass{book}', 'chapters/ch2.tex': ''})),
+        'chapters/ch1.tex',
+      );
       expect(findMainFile(files({'z.tex': 'x', 'a.tex': 'y'})), 'a.tex');
       expect(findMainFile(files({'README.md': 'x', 'img.png': ''})), isNull);
     });
@@ -193,7 +204,11 @@ void main() {
         }
         if (template.includeFigure) {
           expect(files['figures/result.png']!.isBinary, isTrue, reason: template.id);
-          expect(template.textFiles[template.mainFile]!, contains(r'\includegraphics[width=0.86\linewidth]{figures/result.png}'), reason: template.id);
+          expect(
+            template.textFiles[template.mainFile]!,
+            contains(r'\includegraphics[width=0.86\linewidth]{figures/result.png}'),
+            reason: template.id,
+          );
         } else {
           expect(files.containsKey('figures/result.png'), isFalse, reason: template.id);
         }
@@ -217,7 +232,10 @@ void main() {
       final seed = createSeedProject(now: DateTime.utc(2027, 1, 1));
       expect(seed.name, contains('Demo Paper'));
       expect(seed.mainFile, 'main.tex');
-      expect(seed.files.keys, containsAll(['main.tex', 'sections/approach.tex', 'references.bib', 'figures/result.png']));
+      expect(
+        seed.files.keys,
+        containsAll(['main.tex', 'sections/approach.tex', 'references.bib', 'figures/result.png']),
+      );
       expect(seed.files['main.tex']!.content, contains(r'\input{sections/approach}'));
       expect(seed.files['main.tex']!.content, contains(r'\bibliography{references}'));
     });
@@ -257,7 +275,12 @@ void main() {
       expect(request.body['session'], 'ses_chat_abc123');
       expect(request.body['model'], 'glm-5.3');
       expect(request.body['messages'], messages);
-      final again = buildAiHttpRequest(settings: settings, messages: messages, sessionId: 'ses_chat_abc123', proxyOrigin: 'https://refract.example');
+      final again = buildAiHttpRequest(
+        settings: settings,
+        messages: messages,
+        sessionId: 'ses_chat_abc123',
+        proxyOrigin: 'https://refract.example',
+      );
       expect(again.headers['x-opencode-session'], 'ses_chat_abc123');
     });
 
@@ -292,37 +315,49 @@ void main() {
       expect(aiEndpoint('https://proxy.test/v1/messages', claude).toString(), 'https://proxy.test/v1/messages');
       final openAi = aiProviderById('chatgpt');
       expect(aiEndpoint('https://api.openai.com/v1/', openAi).toString(), 'https://api.openai.com/v1/chat/completions');
-      expect(aiEndpoint('https://proxy.test/v1/chat/completions', openAi).toString(), 'https://proxy.test/v1/chat/completions');
+      expect(
+        aiEndpoint('https://proxy.test/v1/chat/completions', openAi).toString(),
+        'https://proxy.test/v1/chat/completions',
+      );
     });
 
     test('response content extraction handles OpenAI strings, content arrays and Claude blocks', () {
       final chatGpt = aiProviderById('chatgpt');
-      expect(extractAiResponseContent(chatGpt, {
-        'choices': [
-          {
-            'message': {'content': 'Hello'},
-          },
-        ],
-      }), 'Hello');
-      expect(extractAiResponseContent(chatGpt, {
-        'choices': [
-          {
-            'message': {
-              'content': [
-                {'type': 'text', 'text': 'Part A '},
-                {'type': 'text', 'text': 'Part B'},
-              ],
+      expect(
+        extractAiResponseContent(chatGpt, {
+          'choices': [
+            {
+              'message': {'content': 'Hello'},
             },
-          },
-        ],
-      }), 'Part A Part B');
+          ],
+        }),
+        'Hello',
+      );
+      expect(
+        extractAiResponseContent(chatGpt, {
+          'choices': [
+            {
+              'message': {
+                'content': [
+                  {'type': 'text', 'text': 'Part A '},
+                  {'type': 'text', 'text': 'Part B'},
+                ],
+              },
+            },
+          ],
+        }),
+        'Part A Part B',
+      );
       final claude = aiProviderById('claude');
-      expect(extractAiResponseContent(claude, {
-        'content': [
-          {'type': 'thinking', 'thinking': 'hidden'},
-          {'type': 'text', 'text': '{"reply":"Hi"}'},
-        ],
-      }), '{"reply":"Hi"}');
+      expect(
+        extractAiResponseContent(claude, {
+          'content': [
+            {'type': 'thinking', 'thinking': 'hidden'},
+            {'type': 'text', 'text': '{"reply":"Hi"}'},
+          ],
+        }),
+        '{"reply":"Hi"}',
+      );
       expect(() => extractAiResponseContent(claude, {'content': []}), throwsA(isA<AiServiceException>()));
       expect(() => extractAiResponseContent(chatGpt, {'choices': []}), throwsA(isA<AiServiceException>()));
     });
@@ -334,7 +369,9 @@ void main() {
         return http.Response(
           jsonEncode({
             'choices': [
-              {'message': {'content': 'ok'}},
+              {
+                'message': {'content': 'ok'},
+              },
             ],
           }),
           200,
@@ -360,7 +397,9 @@ void main() {
 
     test('requestAiCompletion surfaces provider-specific errors', () async {
       Future<String> run(int status, String body, {String provider = 'chatgpt', String key = 'k'}) {
-        final client = MockClient((_) async => http.Response(body, status, headers: {'content-type': 'application/json'}));
+        final client = MockClient(
+          (_) async => http.Response(body, status, headers: {'content-type': 'application/json'}),
+        );
         return requestAiCompletion(
           settings: AppSettings(aiProvider: provider, aiApiKey: key),
           messages: messages,
@@ -369,16 +408,38 @@ void main() {
         );
       }
 
-      await expectLater(run(401, '{"error":{"message":"bad key"}}'), throwsA(predicate((e) => '$e'.contains('rejected the API key'))));
-      await expectLater(run(429, '{"error":{"message":"slow down"}}'), throwsA(predicate((e) => '$e'.contains('rate-limiting'))));
-      await expectLater(run(404, '{"error":{"message":"no model"}}', provider: 'claude', key: 'x'), throwsA(predicate((e) => '$e'.contains('could not find that model'))));
-      await expectLater(run(404, '<html>Not Found</html>', provider: 'opencode-go'), throwsA(predicate((e) => '$e'.contains('proxy was not found'))));
-      await expectLater(run(401, '{"error":{"message":"Invalid credential"}}', provider: 'opencode-go'), throwsA(predicate((e) => '$e'.contains('OpenCode Go rejected'))));
-      await expectLater(run(403, '{"error":{"message":"subscription"}}', provider: 'opencode-go'), throwsA(predicate((e) => '$e'.contains('Go subscription'))));
+      await expectLater(
+        run(401, '{"error":{"message":"bad key"}}'),
+        throwsA(predicate((e) => '$e'.contains('rejected the API key'))),
+      );
+      await expectLater(
+        run(429, '{"error":{"message":"slow down"}}'),
+        throwsA(predicate((e) => '$e'.contains('rate-limiting'))),
+      );
+      await expectLater(
+        run(404, '{"error":{"message":"no model"}}', provider: 'claude', key: 'x'),
+        throwsA(predicate((e) => '$e'.contains('could not find that model'))),
+      );
+      await expectLater(
+        run(404, '<html>Not Found</html>', provider: 'opencode-go'),
+        throwsA(predicate((e) => '$e'.contains('proxy was not found'))),
+      );
+      await expectLater(
+        run(401, '{"error":{"message":"Invalid credential"}}', provider: 'opencode-go'),
+        throwsA(predicate((e) => '$e'.contains('OpenCode Go rejected'))),
+      );
+      await expectLater(
+        run(403, '{"error":{"message":"subscription"}}', provider: 'opencode-go'),
+        throwsA(predicate((e) => '$e'.contains('Go subscription'))),
+      );
       await expectLater(run(500, 'server exploded'), throwsA(predicate((e) => '$e'.contains('request failed (500)'))));
       await expectLater(run(200, 'not json'), throwsA(predicate((e) => '$e'.contains('not JSON'))));
       await expectLater(
-        requestAiCompletion(settings: const AppSettings(), messages: messages, client: MockClient((_) async => http.Response('{}', 200))),
+        requestAiCompletion(
+          settings: const AppSettings(),
+          messages: messages,
+          client: MockClient((_) async => http.Response('{}', 200)),
+        ),
         throwsA(predicate((e) => '$e'.contains('Add an API key'))),
       );
     });
@@ -404,7 +465,11 @@ void main() {
     });
 
     test('Claude lists from /v1/models with Anthropic headers and limit', () {
-      const settings = AppSettings(aiProvider: 'claude', aiBaseUrl: 'https://api.anthropic.com/v1', aiApiKey: 'sk-ant-key');
+      const settings = AppSettings(
+        aiProvider: 'claude',
+        aiBaseUrl: 'https://api.anthropic.com/v1',
+        aiApiKey: 'sk-ant-key',
+      );
       final request = buildModelListRequest(settings: settings);
       expect(request.uri.toString(), 'https://api.anthropic.com/v1/models?limit=100');
       expect(request.headers['x-api-key'], 'sk-ant-key');
@@ -443,40 +508,65 @@ void main() {
       final go = buildModelListRequest(settings: const AppSettings(aiProvider: 'opencode-go'));
       expect(go.uri.toString(), 'https://opencode.ai/inference/go/v1/models');
       expect(go.headers.containsKey('Authorization'), isFalse);
-      expect(() => buildModelListRequest(settings: const AppSettings(aiProvider: 'chatgpt')), throwsA(predicate((e) => '$e'.contains('Add an API key'))));
-      expect(() => buildModelListRequest(settings: const AppSettings(aiProvider: 'claude')), throwsA(predicate((e) => '$e'.contains('Add an API key'))));
+      expect(
+        () => buildModelListRequest(settings: const AppSettings(aiProvider: 'chatgpt')),
+        throwsA(predicate((e) => '$e'.contains('Add an API key'))),
+      );
+      expect(
+        () => buildModelListRequest(settings: const AppSettings(aiProvider: 'claude')),
+        throwsA(predicate((e) => '$e'.contains('Add an API key'))),
+      );
     });
 
     test('endpoint builder handles trailing slashes, full chat/messages paths and custom gateways', () {
       final claude = aiProviderById('claude');
-      expect(aiModelsEndpoint('https://api.anthropic.com', claude).toString(), 'https://api.anthropic.com/v1/models?limit=100');
-      expect(aiModelsEndpoint('https://api.anthropic.com/v1/', claude).toString(), 'https://api.anthropic.com/v1/models?limit=100');
-      expect(aiModelsEndpoint('https://proxy.test/v1/messages', claude).toString(), 'https://proxy.test/v1/models?limit=100');
+      expect(
+        aiModelsEndpoint('https://api.anthropic.com', claude).toString(),
+        'https://api.anthropic.com/v1/models?limit=100',
+      );
+      expect(
+        aiModelsEndpoint('https://api.anthropic.com/v1/', claude).toString(),
+        'https://api.anthropic.com/v1/models?limit=100',
+      );
+      expect(
+        aiModelsEndpoint('https://proxy.test/v1/messages', claude).toString(),
+        'https://proxy.test/v1/models?limit=100',
+      );
       final openAi = aiProviderById('chatgpt');
       expect(aiModelsEndpoint('https://api.openai.com/v1/', openAi).toString(), 'https://api.openai.com/v1/models');
-      expect(aiModelsEndpoint('https://proxy.test/v1/chat/completions', openAi).toString(), 'https://proxy.test/v1/models');
+      expect(
+        aiModelsEndpoint('https://proxy.test/v1/chat/completions', openAi).toString(),
+        'https://proxy.test/v1/models',
+      );
     });
 
     test('parseModelList rejects malformed payloads and falls back when ChatGPT introduces new families', () {
       expect(() => parseModelList(aiProviderById('chatgpt'), {'data': []}), throwsA(isA<AiServiceException>()));
       expect(() => parseModelList(aiProviderById('claude'), {'nope': true}), throwsA(isA<AiServiceException>()));
-      expect(parseModelList(aiProviderById('chatgpt'), {
-        'data': [
-          {'id': 'future-chat-model'},
-        ],
-      }), ['future-chat-model']);
+      expect(
+        parseModelList(aiProviderById('chatgpt'), {
+          'data': [
+            {'id': 'future-chat-model'},
+          ],
+        }),
+        ['future-chat-model'],
+      );
     });
 
     test('listAiModels sends the request and parses the response', () async {
       late http.Request captured;
       final client = MockClient((request) async {
         captured = request;
-        return http.Response(jsonEncode({
-          'data': [
-            {'id': 'glm-5.3', 'type': 'chat'},
-            {'id': 'kimi-k3.1-pro', 'type': 'chat'},
-          ],
-        }), 200, headers: {'content-type': 'application/json'});
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 'glm-5.3', 'type': 'chat'},
+              {'id': 'kimi-k3.1-pro', 'type': 'chat'},
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       });
       final models = await listAiModels(
         settings: const AppSettings(aiProvider: 'opencode-go', aiApiKey: 'oc_key_123'),
@@ -489,13 +579,27 @@ void main() {
 
     test('listAiModels maps provider errors to readable messages', () async {
       Future<List<String>> run(int status, String body, {String provider = 'chatgpt', String key = 'k'}) {
-        final client = MockClient((_) async => http.Response(body, status, headers: {'content-type': 'application/json'}));
-        return listAiModels(settings: AppSettings(aiProvider: provider, aiApiKey: key), client: client);
+        final client = MockClient(
+          (_) async => http.Response(body, status, headers: {'content-type': 'application/json'}),
+        );
+        return listAiModels(
+          settings: AppSettings(aiProvider: provider, aiApiKey: key),
+          client: client,
+        );
       }
 
-      await expectLater(run(401, '{"error":{"message":"bad key"}}'), throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('rejected the API key'))));
-      await expectLater(run(401, '{"error":{"message":"Invalid credential"}}', provider: 'opencode-go'), throwsA(predicate((e) => '$e'.contains('OpenCode Go rejected'))));
-      await expectLater(run(500, 'oops'), throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('500'))));
+      await expectLater(
+        run(401, '{"error":{"message":"bad key"}}'),
+        throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('rejected the API key'))),
+      );
+      await expectLater(
+        run(401, '{"error":{"message":"Invalid credential"}}', provider: 'opencode-go'),
+        throwsA(predicate((e) => '$e'.contains('OpenCode Go rejected'))),
+      );
+      await expectLater(
+        run(500, 'oops'),
+        throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('500'))),
+      );
       await expectLater(run(200, 'not json'), throwsA(predicate((e) => '$e'.contains('not JSON'))));
     });
   });

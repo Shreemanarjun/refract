@@ -10,12 +10,15 @@ void main() {
       const samples = [
         '',
         r'\documentclass{article}',
-        r'Hello % comment' '\n' r'\textbf{bold}',
+        r'Hello % comment'
+            '\n'
+            r'\textbf{bold}',
         r'$E = mc^2$ and \[x \in \mathbb{R}\]',
         r'\begin{equation} a = b \label{eq:1} \end{equation}',
         r'\citep[see][p. 2]{knuth1984, lamport1994}',
         r'An escaped \% sign and a \\ line break',
-        'multi\nline\n' r'$unclosed math',
+        'multi\nline\n'
+            r'$unclosed math',
       ];
       for (final sample in samples) {
         final tokens = highlightLatex(sample);
@@ -25,7 +28,9 @@ void main() {
     });
 
     test('classifies comments, commands, braces, environments and arguments', () {
-      final tokens = highlightLatex('Text % note\n\\section{Intro}\n\\begin{align}\na &= b \\label{eq:a}\n\\end{align}');
+      final tokens = highlightLatex(
+        'Text % note\n\\section{Intro}\n\\begin{align}\na &= b \\label{eq:a}\n\\end{align}',
+      );
       expect(typeOf(tokens, '% note'), 'comment');
       expect(typeOf(tokens, r'\section'), 'command');
       expect(typeOf(tokens, 'Intro'), 'plain');
@@ -132,7 +137,10 @@ void main() {
       expect(context.start, 24);
       expect(context.items.single.label, 'vaswani2017attention');
       expect(context.items.single.detail, 'Attention Is All You Need');
-      expect(applyCompletion(r'As shown in \citep[see]{vas', 29, context, context.items.single).source, r'As shown in \citep[see]{vaswani2017attention');
+      expect(
+        applyCompletion(r'As shown in \citep[see]{vas', 29, context, context.items.single).source,
+        r'As shown in \citep[see]{vaswani2017attention',
+      );
 
       const multi = r'\cite{lamport1994latex, sha';
       final second = completionContext(multi, multi.length, bibKeys: keys)!;
