@@ -8,7 +8,7 @@
 | Platform | [Dokploy](https://dokploy.shreeman.dev/home) — project **Shreeman**, environment **production**, application **Refract** |
 | Application ID | `v_KHZGP1OqhTK1JGyEqni` |
 | Source | GitHub `Shreemanarjun/refract`, branch `main` |
-| Build | Dockerfile (Dart 3.13.7 build stage → Node 22 Alpine runtime) |
+| Build | Dockerfile (Dart 3.13.7: `jaspr build` + `dox build` native bundle → Debian Bookworm slim runtime, non-root, port 3000) |
 | Container port | `3000` |
 | Domain | `refract.shreeman.dev`, HTTPS via Traefik + Let's Encrypt |
 | Health check | `GET /healthz` → `{"ok":true,"service":"refract"}` |
@@ -29,9 +29,8 @@ git push origin v0.1.0
 
 1. `dart analyze` (fails on analyzer errors; currently infos are non-blocking — run `dart analyze` locally for the clean list),
 2. `dart test` (domain + services),
-3. `node --test netlify/functions/opencode-go-ai.test.mjs`,
-4. `jaspr build` with Dart 3.13.7,
-5. for `v*` tags: creates a GitHub Release with generated notes (`softprops/action-gh-release`).
+3. `jaspr build` with Dart 3.13.7,
+4. for `v*` tags: creates a GitHub Release with generated notes (`softprops/action-gh-release`).
 
 Dokploy's tag trigger runs independently of GitHub Actions, so the site is redeployed directly from the tag. Wait for both the Actions run and the Dokploy deployment to finish before verifying.
 
@@ -52,28 +51,38 @@ Dokploy's tag trigger runs independently of GitHub Actions, so the site is redep
 ## Local container run
 
 ```sh
-jaspr build
 docker build -t refract .
 docker run --rm -p 3000:3000 refract
 curl -s http://127.0.0.1:3000/healthz
 ```
 
-`server.mjs` expects the built site at `./public` inside the runtime image; for local testing without Docker, symlink `ln -sfn build/jaspr public` first.
+Without Docker, run the Dart server directly after building the client:
+
+```sh
+jaspr build
+PORT=3000 dart run bin/server.dart   # serves build/jaspr + /api/ai/opencode-go
+```
+
+`bin/server.dart` resolves static files from `REFRACT_STATIC_DIR`, then `public/`, then `build/jaspr/` (whichever contains `index.html`). The Docker build stages the client in `public/` before `dox build` (which replaces `build/`) and copies both the bundle and `public/` into the runtime image.
+
+The OpenCode Go relay lives in `lib/server/opencode_proxy.dart` (pure Dart, injectable HTTP client) and is unit-tested by `dart test`; `bin/server.dart` wires it to `POST /api/ai/opencode-go` (other methods → 405).
 
 ## Environment variables
 
-The Node runtime needs none. Optional:
+The runtime needs none. Optional:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | Listen port inside the container |
 | `HOST` | `0.0.0.0` | Bind address |
+| `APP_KEY` | random per boot | 32-char Dox cookie key; set it to keep cookies valid across restarts |
+| `REFRACT_STATIC_DIR` | `public` (or `build/jaspr`) | Override the static client directory |
 
 AI keys are **user-supplied at runtime** in the browser and are never configured on the server.
 
-## Alternative: Netlify / static host
+## Alternative: static host
 
-Everything except OpenCode Go works from a plain static build (`build/jaspr`). To keep OpenCode Go on Netlify, deploy with `netlify/functions/opencode-go-ai.mjs` and a redirect from `/api/ai/opencode-go` to `/.netlify/functions/opencode-go-ai` (200). Without the proxy, OpenCode Go shows a clear 404 message in the AI panel; ChatGPT, Claude, and the offline assistant are unaffected.
+Everything except OpenCode Go works from a plain static build (`build/jaspr`). A static host has no `/api/ai/opencode-go` relay, so OpenCode Go shows a clear 404 message in the AI panel; ChatGPT, Claude, fetched model lists for those providers, and the offline assistant are unaffected. There is no Node/Netlify function anymore — the relay is the Dart Dox server.
 
 ## Verification
 

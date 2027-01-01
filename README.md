@@ -10,14 +10,16 @@
 ## What it does
 
 - **Real LaTeX, compiled in your browser.** TeX Live 2026 runs in a Web Worker through [Siglum](https://siglum.org) (MIT). `pdfLaTeX`, `XeLaTeX`, BibTeX, uploaded figures, and an on-demand package fallback all happen locally — no build queue, no manuscript upload.
-- **Multi-file projects.** A file tree with folders, a main-file picker, rename/delete, binary uploads, syntax highlighting, line numbers, autocomplete for commands/citations/labels, a snippet palette, and LaTeX-aware word counts. Projects persist in `localStorage` and export/import as `.zip`.
+- **Multi-file projects.** A file tree with folders, a main-file picker, rename/delete, binary uploads, syntax highlighting, line numbers, autocomplete for commands/citations/labels, a snippet palette, and LaTeX-aware word counts. Every edit autosaves continuously, with multilevel **Undo/Redo** (`Ctrl/⌘+Z`, `Ctrl/Shift/⌘+Z`, toolbar buttons) covering typing, file operations, AI edits, and restores. Projects export/import as `.zip`.
 - **Five start-ready templates.** Blank article, full research paper (figure, table, math, BibTeX), two-column paper, cover letter, and problem set — plus a multi-file demo paper. Every template compiles.
-- **AI with approval.** Proofread, fix compile errors, outline, draft, and refactor with full project context. Three provider integrations ship in Settings:
-  - **OpenCode Go** — `glm-5.3`, `kimi-k3.1-pro`, `deepseek-v4-pro`, and other models from a Go subscription, relayed by the bundled serverless proxy so the required `x-opencode-session` header and CORS work.
+- **AI with approval or auto-apply.** Proofread, fix compile errors, outline, draft, and refactor with full project context. Three provider integrations ship in Settings:
+  - **OpenCode Go** — `glm-5.3`, `kimi-k3.1-pro`, `deepseek-v4-pro`, and other models from a Go subscription, relayed by the Dart server proxy so the required `x-opencode-session` header and CORS work.
   - **ChatGPT** — OpenAI API models (`gpt-6.3-astra`, `gpt-6.2-sol`, …) via Chat Completions.
   - **Claude** — Anthropic Messages API models (`claude-sonnet-5-6`, `claude-opus-5-6`, …) with the direct-browser header.
+  - **Live model lists** — each provider has a **Fetch models** button that calls its models endpoint and fills a live dropdown (manual model IDs still accepted).
   - No key? A deterministic **offline assistant** still proofreads, fixes common compile errors (missing packages, missing `\end{document}`, asset hints), outlines, and reports stats.
-  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits.
+  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history).
+- **Encrypted chat history.** AI conversations persist across reloads and sessions, encrypted in the browser with **AES-256-GCM**. A random device key lives in IndexedDB (`refract-vault`), separate from workspace data in `localStorage`; plaintext chat titles and messages are never written to storage. Legacy plaintext chats migrate on first save.
 - **Literature → BibTeX.** Search OpenAlex (Crossref fallback), inspect authors/year/venue/citations, add entries to `references.bib`, and insert `\cite{…}` at the cursor. A bibliography panel and citation picker read your `.bib` files.
 - **Version history.** Manual or `Ctrl/⌘+S` snapshots; restoring keeps a safety snapshot of current files first.
 - **Sharing and local live co-editing.** Snapshot links carry a compressed read-only copy of the project that imports as an editable project; malformed links fail politely. Open tabs in the same browser sync edits, comments, and presence over `BroadcastChannel`.
@@ -33,7 +35,7 @@
 | LaTeX | [`@siglum/engine`](https://www.npmjs.com/package/@siglum/engine) 0.2.2 (TeX Live 2026 WASM) wrapped by `web/compiler/bridge.js` |
 | Sharing/zip | `archive` (gzip + zip), URL-safe base64 |
 | AI | `http` against OpenCode Go proxy, OpenAI Chat Completions, Anthropic Messages |
-| Runtime | Node 22 static server + `/api/ai/opencode-go` proxy (`server.mjs`) in Docker |
+| Server | Dart [`dox_core`](https://pub.dev/packages/dox_core) 3.3.3 — `bin/server.dart` serves the client, `/healthz`, and the `/api/ai/opencode-go` relay; compiled with `dox build` into a native bundle for Docker |
 | Hosting | Dokploy at <https://dokploy.shreeman.dev>, auto-deploy on `v*` tags → <https://refract.shreeman.dev> |
 
 ## Repository layout
@@ -43,28 +45,28 @@ lib/
   app.dart                     root SignalState, routing, toasts, settings modal
   main.client.dart             client entrypoint
   components/                  brand, icons, modal shell, settings modal, helpers
-  domain/                      pure Dart: models, templates, BibTeX, highlighting,
-                               snippets, share code, zip, AI prompts/parsers,
-                               local assistant, literature, AI provider presets
+  domain/                      pure Dart: models, edit_history, latex_compat,
+                               templates, BibTeX, highlighting, snippets,
+                               share code, zip, AI prompts/parsers, local
+                               assistant, literature, AI provider presets, codec
   pages/                       landing, projects dashboard, editor, share view
-  services/                    compiler bridge, AI HTTP, literature, browser/store helpers
-  state/                       AppController (signals) + SignalState base
-netlify/functions/             OpenCode Go proxy handler (Web standard Request → Response)
-  opencode-go-ai.mjs           shared by Netlify Functions and server.mjs
-  opencode-go-ai.test.mjs      node:test unit tests for the proxy
-server.mjs                     production static server + same-origin proxy
+  services/                    compiler bridge, AI HTTP, chat_crypto (AES-256-GCM),
+                               literature, browser/store helpers
+  server/opencode_proxy.dart   pure-Dart OpenCode Go relay (validated, testable)
+  state/                       AppController (signals, encrypted async persistence)
+bin/server.dart                Dox server: static client, /healthz, AI relay
 tool/compiler/                 reproducible build of web/compiler bridge + worker
 web/                           index.html, app.css, landing.css, compiler assets
-test/                          98 Dart VM unit tests (domain + services)
-tool/e2e/                      Playwright end-to-end suite + QA report artifacts
+test/                          131 Dart VM tests (domain, crypto codec, proxy, history)
+tool/e2e/                      Playwright end-to-end suite + QA artifacts
 docs/                          architecture, deployment, QA report
 .opencode/agents/              refract-implementer.md and refract-qa.md
-Dockerfile                     multi-stage Dart build → Node 22 runtime
+Dockerfile                     Dart build (Jaspr + dox build) → Debian slim runtime
 ```
 
 ## Run locally
 
-Requires Dart 3.13.x (the pinned AOT builder stack currently tops out at 3.13) and Node 22+.
+Requires Dart 3.13.x (pinned: the Jaspr builder stack currently tops out at 3.13). No Node runtime is needed for the app or server.
 
 ```sh
 dart pub get
@@ -74,11 +76,21 @@ jaspr build                  # output: build/jaspr
 python3 -m http.server 8787 --directory build/jaspr
 ```
 
-The static server alone serves the app; AI calls to ChatGPT/Claude go directly from the browser, while OpenCode Go needs the same-origin proxy. To run the full production server locally:
+The static server alone serves the app; AI calls to ChatGPT/Claude go directly from the browser, while OpenCode Go needs the same-origin proxy. To run the full Dart server locally:
 
 ```sh
-ln -sfn build/jaspr public
-PORT=3000 node server.mjs     # serves build/jaspr + /api/ai/opencode-go
+jaspr build
+PORT=3000 dart run bin/server.dart   # serves build/jaspr + /healthz + /api/ai/opencode-go
+```
+
+For a production-style native bundle (`dox build` replaces `build/`):
+
+```sh
+jaspr build && cp -r build/jaspr public
+dart pub global activate dox 3.3.0
+dox build
+cp -r public build/bundle/public
+cd build/bundle && PORT=3000 ./bin/server
 ```
 
 Or use Docker:
@@ -104,20 +116,20 @@ Open **Settings** (gear icon) in the workspace and pick a provider card:
 
 | Provider | Endpoint | Auth | Notes |
 | --- | --- | --- | --- |
-| **OpenCode Go** | `https://opencode.ai/inference/go/openai/v1/chat/completions` via `/api/ai/opencode-go` | `Authorization: Bearer oc_…` | Needs the Node server / Netlify function; request carries a stable `x-opencode-session: ses_<chatId>` per chat thread. |
+| **OpenCode Go** | `https://opencode.ai/inference/go/openai/v1/chat/completions` via `/api/ai/opencode-go` | `Authorization: Bearer oc_…` | Served by the Dart Dox server; request carries a stable `x-opencode-session: ses_<threadId>`. Model list is fetched directly from `https://opencode.ai/inference/go/v1/models` (chat models only). |
 | **ChatGPT** | `https://api.openai.com/v1/chat/completions` (editable) | `Authorization: Bearer sk-…` | ChatGPT subscriptions are not API keys; create an OpenAI platform key. |
 | **Claude** | `https://api.anthropic.com/v1/messages` (editable) | `x-api-key` | Sends `anthropic-version: 2026-10-21` and `anthropic-dangerous-direct-browser-access: true`. |
 
 - Keys live only in this browser's `localStorage` under `refract.workspace.v1`; they are never written to a server, included in `.zip` exports, or encoded into share links.
-- Model IDs are editable and come with suggestions (`datalist`). Base URLs are editable for ChatGPT and Claude so a gateway/CORS proxy can be used; OpenCode Go is fixed to the bundled proxy.
-- Requests are non-streaming JSON chat completions. The model is asked for a strict `{reply, edits[]}` object; edits are validated against the project (unique search match, no path traversal, file limits) before they become proposals.
+- **Fetch models** calls the live models endpoint for the selected provider (`GET /models` with the same key) and fills a dropdown; model IDs remain editable. Base URLs are editable for ChatGPT and Claude so a gateway/CORS proxy can be used; OpenCode Go is fixed to the bundled proxy.
+- Requests are non-streaming JSON chat completions. The model is asked for a strict `{reply, edits[]}` object; edits are validated against the project (unique search match, no path traversal, file limits) before they become proposals. **Auto-apply** writes them to live files immediately with an Undo snapshot.
+- Chat threads are encrypted at rest with AES-256-GCM using a per-browser device key; they survive reloads and continue where you left off.
 
 ## Testing
 
 ```sh
 dart analyze                               # analyzer + Jaspr lints
-dart test                                  # 98 domain/service tests
-node --test netlify/functions/*.test.mjs   # 6 OpenCode Go proxy tests
+dart test                                  # 131 unit tests (domain, codec, crypto, proxy, history)
 node tool/e2e/run.mjs                      # Playwright E2E against build/jaspr
 ```
 
@@ -128,7 +140,7 @@ The E2E suite covers landing, dashboard, templates + real compiles, editor opera
 Production runs on Dokploy at <https://dokploy.shreeman.dev> as the **Refract** application in project *Shreeman* / environment *production*:
 
 - **Source:** GitHub `Shreemanarjun/refract`, branch `main`.
-- **Build:** Dockerfile (`dart:3.13.7` builds the Jaspr site → `node:22-alpine` serves it on port 3000 with the proxy).
+- **Build:** Dockerfile (`dart:3.13.7` builds the Jaspr client and runs `dox build` for the native Dart server → `debian:bookworm-slim` serves it on port 3000 with CA certs, non-root user, and a `/healthz` healthcheck).
 - **Domain:** `refract.shreeman.dev` (Traefik + Let's Encrypt, container port 3000).
 - **Automatic deploy:** trigger type **Tag** with pattern `v*` and Auto Deploy on. Pushing a release tag rebuilds and redeploys the app. `.github/workflows/ci.yml` runs analysis/tests/build for pull requests and `main`, and creates a GitHub Release for `v*` tags.
 
