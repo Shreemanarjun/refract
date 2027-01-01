@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../domain/ai_providers.dart';
 import '../domain/models.dart';
 
 class AiServiceException implements Exception {
@@ -14,16 +15,132 @@ class AiServiceException implements Exception {
   String toString() => message;
 }
 
-String chatCompletionsUrl(String baseUrl) {
-  var base = baseUrl.trim();
+class AiHttpRequest {
+  const AiHttpRequest({required this.uri, required this.headers, required this.body, required this.provider});
+
+  final Uri uri;
+  final Map<String, String> headers;
+  final Map<String, dynamic> body;
+  final AiProviderPreset provider;
+}
+
+String _trimSlash(String value) {
+  var base = value.trim();
   while (base.endsWith('/')) {
     base = base.substring(0, base.length - 1);
   }
-  if (base.endsWith('/chat/completions')) return base;
-  return '$base/chat/completions';
+  return base;
 }
 
-String _extractContent(Map<String, dynamic> body) {
+Uri aiEndpoint(String baseUrl, AiProviderPreset provider) {
+  final base = _trimSlash(baseUrl);
+  switch (provider.protocol) {
+    case AiProtocol.openaiChat:
+      if (base.endsWith('/chat/completions')) return Uri.parse(base);
+      return Uri.parse('$base/chat/completions');
+    case AiProtocol.anthropicMessages:
+      if (base.endsWith('/messages')) return Uri.parse(base);
+      if (base.endsWith('/v1')) return Uri.parse('$base/messages');
+      return Uri.parse('$base/v1/messages');
+    case AiProtocol.opencodeGoProxy:
+      return Uri.parse(base);
+  }
+}
+
+String openCodeSessionHeader(String sessionId) {
+  final trimmed = sessionId.trim();
+  if (trimmed.startsWith('ses_')) return trimmed;
+  return 'ses_$trimmed';
+}
+
+AiHttpRequest buildAiHttpRequest({
+  required AppSettings settings,
+  required List<Map<String, String>> messages,
+  required String sessionId,
+  String proxyOrigin = '',
+}) {
+  final provider = settings.provider;
+  final model = settings.aiModel.trim().isEmpty ? provider.defaultModel : settings.aiModel.trim();
+  final key = settings.aiApiKey.trim();
+  switch (provider.protocol) {
+    case AiProtocol.openaiChat:
+      return AiHttpRequest(
+        uri: aiEndpoint(settings.aiBaseUrl, provider),
+        headers: {
+          'Authorization': 'Bearer $key',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: {
+          'model': model,
+          'messages': messages,
+        },
+        provider: provider,
+      );
+    case AiProtocol.anthropicMessages:
+      final systemParts = <String>[];
+      final conversation = <Map<String, String>>[];
+      for (final message in messages) {
+        final role = message['role'] ?? 'user';
+        final content = message['content'] ?? '';
+        if (role == 'system') {
+          systemParts.add(content);
+        } else {
+          conversation.add({'role': role == 'assistant' ? 'assistant' : 'user', 'content': content});
+        }
+      }
+      return AiHttpRequest(
+        uri: aiEndpoint(settings.aiBaseUrl, provider),
+        headers: {
+          'x-api-key': key,
+          'anthropic-version': '2026-10-21',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: {
+          'model': model,
+          'max_tokens': 4096,
+          if (systemParts.isNotEmpty) 'system': systemParts.join('\n\n'),
+          'messages': conversation,
+        },
+        provider: provider,
+      );
+    case AiProtocol.opencodeGoProxy:
+      final origin = _trimSlash(proxyOrigin);
+      return AiHttpRequest(
+        uri: Uri.parse('$origin/api/ai/opencode-go'),
+        headers: {
+          'Authorization': 'Bearer $key',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'x-opencode-session': openCodeSessionHeader(sessionId),
+        },
+        body: {
+          'model': model,
+          'messages': messages,
+          'session': openCodeSessionHeader(sessionId),
+        },
+        provider: provider,
+      );
+  }
+}
+
+String extractAiResponseContent(AiProviderPreset provider, Map<String, dynamic> body) {
+  if (provider.protocol == AiProtocol.anthropicMessages) {
+    final content = body['content'];
+    if (content is List) {
+      final buffer = StringBuffer();
+      for (final block in content) {
+        if (block is Map && block['type'] == 'text' && block['text'] is String) {
+          buffer.write(block['text']);
+        }
+      }
+      final text = buffer.toString();
+      if (text.trim().isNotEmpty) return text;
+    }
+    throw const AiServiceException('Claude returned no text. Try again or pick another model in Settings.');
+  }
   final choices = body['choices'];
   if (choices is! List || choices.isEmpty) {
     final error = body['error'];
@@ -46,7 +163,7 @@ String _extractContent(Map<String, dynamic> body) {
   throw const AiServiceException('The AI provider returned an empty message.');
 }
 
-String _errorForStatus(int status, String bodyText) {
+String _providerError(AiProviderPreset provider, int status, String bodyText) {
   String detail = '';
   try {
     final decoded = jsonDecode(bodyText);
@@ -54,74 +171,87 @@ String _errorForStatus(int status, String bodyText) {
       final error = decoded['error'];
       if (error is Map && error['message'] != null) {
         detail = error['message'].toString();
+      } else if (error is String) {
+        detail = error;
       } else if (decoded['message'] != null) {
         detail = decoded['message'].toString();
       }
     }
   } catch (_) {
-    detail = bodyText.trim();
+    detail = bodyText.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   }
   if (detail.length > 220) detail = '${detail.substring(0, 220)}…';
+  final suffix = detail.isEmpty ? '' : ': $detail';
+
+  if (provider.id == 'opencode-go') {
+    if (status == 404) {
+      return 'OpenCode Go proxy was not found (404). Deploy the included Netlify function (/api/ai/opencode-go) or pick ChatGPT or Claude in Settings.';
+    }
+    if (status == 401) return 'OpenCode Go rejected the API key (401). Check it in Settings.';
+    if (status == 402 || status == 403) {
+      return 'OpenCode Go refused the request ($status). Check that your Go subscription is active in the OpenCode Console$suffix';
+    }
+    if (status == 429) return 'OpenCode Go is rate-limiting requests (429). Try again in a moment.';
+    return 'OpenCode Go request failed ($status)$suffix';
+  }
+
   switch (status) {
     case 401:
     case 403:
-      return 'The API key was rejected ($status). Check it in Settings.';
+      return '${provider.label} rejected the API key ($status). Check it in Settings.';
     case 404:
-      return 'The model or endpoint was not found (404). Check the model name and base URL in Settings.';
+      return '${provider.label} could not find that model or endpoint (404). Check the model name and base URL in Settings.$suffix';
     case 429:
-      return 'The AI provider is rate-limiting requests (429). Try again in a moment.';
+      return '${provider.label} is rate-limiting requests (429). Try again in a moment.$suffix';
     default:
-      return 'AI request failed ($status)${detail.isEmpty ? '' : ': $detail'}';
+      return '${provider.label} request failed ($status)$suffix';
   }
 }
 
 Future<String> requestAiCompletion({
   required AppSettings settings,
   required List<Map<String, String>> messages,
+  String sessionId = 'ses_refract',
+  String proxyOrigin = '',
   http.Client? client,
 }) async {
   if (!settings.isAiConfigured) {
     throw const AiServiceException('Add an API key in Settings to use a hosted AI model.');
   }
-  final uri = Uri.tryParse(chatCompletionsUrl(settings.aiBaseUrl));
-  if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-    throw const AiServiceException('The AI base URL is not valid. Use a URL such as https://api.openai.com/v1.');
+  final request = buildAiHttpRequest(
+    settings: settings,
+    messages: messages,
+    sessionId: sessionId,
+    proxyOrigin: proxyOrigin,
+  );
+  if (!request.uri.hasScheme || request.uri.host.isEmpty) {
+    throw AiServiceException('The ${request.provider.label} endpoint URL is not valid. Check the base URL in Settings.');
   }
   final owned = client == null;
   final httpClient = client ?? http.Client();
   try {
     final response = await httpClient
-        .post(
-          uri,
-          headers: {
-            'Authorization': 'Bearer ${settings.aiApiKey.trim()}',
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode({
-            'model': settings.aiModel.trim(),
-            'messages': messages,
-            'temperature': 0.2,
-          }),
-        )
+        .post(request.uri, headers: request.headers, body: jsonEncode(request.body))
         .timeout(const Duration(seconds: 100));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw AiServiceException(_errorForStatus(response.statusCode, response.body));
+      throw AiServiceException(_providerError(request.provider, response.statusCode, response.body));
     }
     Object? decoded;
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
-      throw const AiServiceException('The AI provider returned a response that was not JSON.');
+      throw AiServiceException('${request.provider.label} returned a response that was not JSON.');
     }
-    if (decoded is! Map) throw const AiServiceException('The AI provider returned an unexpected response.');
-    return _extractContent(Map<String, dynamic>.from(decoded));
+    if (decoded is! Map) throw AiServiceException('${request.provider.label} returned an unexpected response.');
+    return extractAiResponseContent(request.provider, Map<String, dynamic>.from(decoded));
   } on AiServiceException {
     rethrow;
   } on TimeoutException {
-    throw const AiServiceException('The AI request timed out. Try a shorter request or check the provider status.');
+    throw AiServiceException('The ${request.provider.label} request timed out. Try a shorter request or check the provider status.');
   } catch (_) {
-    throw const AiServiceException('Could not reach the AI provider. Check your connection and base URL in Settings.');
+    throw AiServiceException(
+      'Could not reach ${request.provider.label}. Check your connection${request.provider.protocol == AiProtocol.opencodeGoProxy ? ', the /api/ai/opencode-go proxy,' : ' and base URL in Settings,'} and try again.',
+    );
   } finally {
     if (owned) httpClient.close();
   }

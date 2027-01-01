@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'ai_providers.dart';
+
 const int workspaceSchemaVersion = 1;
 const int maxProjectFiles = 200;
 const int maxFileBytes = 3 * 1024 * 1024;
@@ -523,21 +525,26 @@ class AppSettings {
   const AppSettings({
     this.theme = 'light',
     this.authorName = 'Researcher',
+    this.aiProvider = 'chatgpt',
     this.aiBaseUrl = defaultAiBaseUrl,
     this.aiModel = defaultAiModel,
     this.aiApiKey = '',
     this.compileEngine = 'auto',
   });
 
+  static const String defaultAiProvider = 'chatgpt';
   static const String defaultAiBaseUrl = 'https://api.openai.com/v1';
-  static const String defaultAiModel = 'gpt-5.2';
+  static const String defaultAiModel = 'gpt-6.3-astra';
 
   final String theme;
   final String authorName;
+  final String aiProvider;
   final String aiBaseUrl;
   final String aiModel;
   final String aiApiKey;
   final String compileEngine;
+
+  AiProviderPreset get provider => aiProviderById(aiProvider);
 
   bool get isDark => theme == 'dark';
 
@@ -546,6 +553,7 @@ class AppSettings {
   AppSettings copyWith({
     String? theme,
     String? authorName,
+    String? aiProvider,
     String? aiBaseUrl,
     String? aiModel,
     String? aiApiKey,
@@ -553,6 +561,7 @@ class AppSettings {
   }) => AppSettings(
     theme: theme ?? this.theme,
     authorName: authorName ?? this.authorName,
+    aiProvider: aiProvider ?? this.aiProvider,
     aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
     aiModel: aiModel ?? this.aiModel,
     aiApiKey: aiApiKey ?? this.aiApiKey,
@@ -562,6 +571,7 @@ class AppSettings {
   Map<String, dynamic> toJson() => {
     'theme': theme,
     'authorName': authorName,
+    'aiProvider': aiProvider,
     'aiBaseUrl': aiBaseUrl,
     'aiModel': aiModel,
     'aiApiKey': aiApiKey,
@@ -571,13 +581,17 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final theme = json['theme'] == 'dark' ? 'dark' : 'light';
     final engine = (json['compileEngine'] ?? 'auto').toString();
+    final providerId = json['aiProvider'] is String ? json['aiProvider'] as String : inferAiProviderId(json['aiBaseUrl']?.toString());
+    final preset = aiProviderById(providerId);
+    final author = (json['authorName'] ?? 'Researcher').toString().trim();
+    final baseUrl = (json['aiBaseUrl'] ?? preset.baseUrl).toString().trim();
+    final model = (json['aiModel'] ?? preset.defaultModel).toString().trim();
     return AppSettings(
       theme: theme,
-      authorName: (json['authorName'] ?? 'Researcher').toString().trim().isEmpty
-          ? 'Researcher'
-          : (json['authorName'] ?? 'Researcher').toString().trim(),
-      aiBaseUrl: (json['aiBaseUrl'] ?? defaultAiBaseUrl).toString(),
-      aiModel: (json['aiModel'] ?? defaultAiModel).toString(),
+      authorName: author.isEmpty ? 'Researcher' : author,
+      aiProvider: preset.id,
+      aiBaseUrl: baseUrl.isEmpty ? preset.baseUrl : baseUrl,
+      aiModel: model.isEmpty ? preset.defaultModel : model,
       aiApiKey: (json['aiApiKey'] ?? '').toString(),
       compileEngine: const {'auto', 'pdflatex', 'xelatex'}.contains(engine) ? engine : 'auto',
     );

@@ -41,7 +41,9 @@ Future<LiteratureResult> searchLiterature(String query, {int limit = 8, http.Cli
   final httpClient = client ?? http.Client();
   try {
     try {
-      final response = await httpClient.get(openAlexUri(cleaned, limit), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+      final response = await httpClient
+          .get(openAlexUri(cleaned, limit), headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map) {
@@ -53,7 +55,9 @@ Future<LiteratureResult> searchLiterature(String query, {int limit = 8, http.Cli
       // Fall through to Crossref.
     }
     try {
-      final response = await httpClient.get(crossrefUri(cleaned, limit), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+      final response = await httpClient
+          .get(crossrefUri(cleaned, limit), headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map) {

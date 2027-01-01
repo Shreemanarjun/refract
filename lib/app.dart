@@ -1,45 +1,128 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
-import 'pages/about.dart';
-import 'pages/home.dart';
+import 'components/icon.dart';
+import 'components/settings_modal.dart';
+import 'pages/editor_page.dart';
+import 'pages/landing_page.dart';
+import 'pages/projects_page.dart';
+import 'pages/share_page.dart';
+import 'state/app_controller.dart';
 
-// The main component of your application.
-class App extends StatelessComponent {
+class App extends StatefulComponent {
   const App({super.key});
 
   @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  late final AppController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AppController()..init();
+    _controller.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Component build(BuildContext context) {
-    // This method is rerun every time the component is rebuilt.
-    
-    // Renders a <div class="main"> html element with children.
-    return div(classes: 'main', [
-      const Home(),
-      const About(),
+    final controller = _controller;
+    final route = controller.route;
+    Component page;
+    switch (route.page) {
+      case 'landing':
+        page = LandingPage(
+          isDark: controller.settings.isDark,
+          hasProjects: controller.projects.isNotEmpty,
+          onOpenWorkspace: controller.openProjects,
+          onOpenTemplates: controller.openProjects,
+          onToggleTheme: () => controller.updateSettings(
+            controller.settings.copyWith(theme: controller.settings.isDark ? 'light' : 'dark'),
+          ),
+        );
+      case 'projects':
+        page = ProjectsPage(controller: controller);
+      case 'project':
+        final id = route.projectId;
+        page = id == null || id.isEmpty
+            ? _NotFound(controller: controller)
+            : EditorPage(key: ValueKey('editor-$id'), controller: controller, projectId: id);
+      case 'share':
+        final code = route.shareCode;
+        page = code == null || code.isEmpty
+            ? _NotFound(controller: controller)
+            : SharePage(key: ValueKey('share-$code'), controller: controller, code: code);
+      default:
+        page = _NotFound(controller: controller);
+    }
+    return div(classes: 'app-shell', [
+      page,
+      if (controller.settingsOpen) SettingsModal(controller: controller),
+      if (controller.toast != null) _toast(controller, controller.toast!),
     ]);
   }
 
-  // Defines the CSS styles for this component.
-  //
-  // By using the @css annotation, these will be rendered automatically to CSS and included in your page.
-  // Must be a variable or getter of type [List<StyleRule>].
-  @css
-  static List<StyleRule> get styles => [
-    css('.main', [
-      // The '&' refers to the parent selector of a nested style rules.
-      css('&').styles(
-        display: .flex,
-        height: 100.vh,
-        flexDirection: .row,
-        flexWrap: .wrap,
-      ),
-      css('section').styles(
-        display: .flex,
-        flexDirection: .column,
-        justifyContent: .center,
-        alignItems: .center,
-        flex: Flex(grow: 1, shrink: 0, basis: 400.px),
-      ),
-    ]),
-  ];
+  Component _toast(AppController controller, ToastData toast) {
+    final icon = switch (toast.kind) {
+      'error' => 'alert',
+      'success' => 'circleCheck',
+      _ => 'info',
+    };
+    return div(classes: 'toast-host', attributes: {'aria-live': 'polite'}, [
+      div(classes: 'toast toast-${toast.kind}', attributes: {'role': 'status', 'data-testid': 'toast'}, [
+        Icon(icon, size: 16),
+        span(classes: 'toast-text', [Component.text(toast.message)]),
+        button(
+          classes: 'toast-close',
+          attributes: {'type': 'button', 'aria-label': 'Dismiss notification'},
+          onClick: controller.dismissToast,
+          [const Icon('close', size: 14)],
+        ),
+      ]),
+    ]);
+  }
+}
+
+class _NotFound extends StatelessComponent {
+  const _NotFound({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Component build(BuildContext context) {
+    return div(classes: 'notfound-page', [
+      div(classes: 'notfound-card', [
+        const Icon('search', size: 30),
+        h1([Component.text('That page drifted out of view')]),
+        p([Component.text('The link may be old, or the route does not exist in this workspace.')]),
+        div(classes: 'modal-actions', [
+          button(
+            classes: 'btn btn-outline',
+            attributes: {'type': 'button'},
+            onClick: controller.openLanding,
+            [const Icon('arrowLeft', size: 15), Component.text('Back to home')],
+          ),
+          button(
+            classes: 'btn btn-primary',
+            attributes: {'type': 'button'},
+            onClick: controller.openProjects,
+            [Component.text('Open workspace'), const Icon('arrowRight', size: 15)],
+          ),
+        ]),
+      ]),
+    ]);
+  }
 }

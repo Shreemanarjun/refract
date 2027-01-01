@@ -29,7 +29,7 @@ void setLocationHash(String hash) {
 
 void applyDocumentTheme(String theme) {
   final root = web.document.documentElement;
-  if (root != null) {
+  if (root is web.HTMLElement) {
     root.setAttribute('data-theme', theme);
     root.style.setProperty('color-scheme', theme == 'dark' ? 'dark' : 'light');
   }
@@ -50,6 +50,16 @@ void downloadBytes(Uint8List bytes, String filename, {String mime = 'application
 
 void downloadText(String text, String filename, {String mime = 'text/plain;charset=utf-8'}) {
   downloadBytes(Uint8List.fromList(utf8.encode(text)), filename, mime: mime);
+}
+
+void downloadUrl(String url, String filename) {
+  final anchor = web.document.createElement('a') as web.HTMLAnchorElement
+    ..href = url
+    ..download = filename
+    ..style.display = 'none';
+  web.document.body?.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
 }
 
 Future<bool> copyToClipboard(String text) async {

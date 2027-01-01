@@ -26,6 +26,7 @@ class AppController {
   AppRoute route = const AppRoute.landing();
   ToastData? toast;
   bool initialized = false;
+  bool settingsOpen = false;
 
   BrowserSubscription? _hashSubscription;
   Timer? _toastTimer;
@@ -79,6 +80,7 @@ class AppController {
 
   void navigate(AppRoute next) {
     route = next;
+    settingsOpen = false;
     _notify();
     setLocationHash(next.hash);
   }
@@ -120,6 +122,17 @@ class AppController {
     final ok = _persist();
     _notify();
     if (!ok) showToast('Could not save settings. Storage may be full.', kind: 'error');
+  }
+
+  void openSettings() {
+    settingsOpen = true;
+    _notify();
+  }
+
+  void closeSettings() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    _notify();
   }
 
   void showToast(String message, {String kind = 'info'}) {
