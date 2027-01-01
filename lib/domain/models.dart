@@ -531,6 +531,7 @@ class AppSettings {
     this.aiModel = defaultAiModel,
     this.aiApiKey = '',
     this.compileEngine = 'auto',
+    this.autoApplyAiEdits = false,
   });
 
   static const String defaultAiProvider = 'chatgpt';
@@ -544,6 +545,7 @@ class AppSettings {
   final String aiModel;
   final String aiApiKey;
   final String compileEngine;
+  final bool autoApplyAiEdits;
 
   AiProviderPreset get provider => aiProviderById(aiProvider);
 
@@ -559,6 +561,7 @@ class AppSettings {
     String? aiModel,
     String? aiApiKey,
     String? compileEngine,
+    bool? autoApplyAiEdits,
   }) => AppSettings(
     theme: theme ?? this.theme,
     authorName: authorName ?? this.authorName,
@@ -567,6 +570,7 @@ class AppSettings {
     aiModel: aiModel ?? this.aiModel,
     aiApiKey: aiApiKey ?? this.aiApiKey,
     compileEngine: compileEngine ?? this.compileEngine,
+    autoApplyAiEdits: autoApplyAiEdits ?? this.autoApplyAiEdits,
   );
 
   Map<String, dynamic> toJson() => {
@@ -577,6 +581,7 @@ class AppSettings {
     'aiModel': aiModel,
     'aiApiKey': aiApiKey,
     'compileEngine': compileEngine,
+    'autoApplyAiEdits': autoApplyAiEdits,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -597,6 +602,7 @@ class AppSettings {
       aiModel: model.isEmpty ? preset.defaultModel : model,
       aiApiKey: (json['aiApiKey'] ?? '').toString(),
       compileEngine: const {'auto', 'pdflatex', 'xelatex'}.contains(engine) ? engine : 'auto',
+      autoApplyAiEdits: json['autoApplyAiEdits'] == true,
     );
   }
 }

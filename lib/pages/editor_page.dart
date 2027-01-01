@@ -1288,15 +1288,38 @@ class _EditorPageState extends SignalState<EditorPage> {
       if (threadIndex != -1) {
         final currentThread = currentThreads[threadIndex];
         currentThreads[threadIndex] = currentThread.copyWith(messages: [...currentThread.messages, reply]);
-        final nextProject = current.copyWith(threads: currentThreads, updatedAt: DateTime.now().toUtc());
+        var nextProject = current.copyWith(threads: currentThreads, updatedAt: DateTime.now().toUtc());
+        final failures = <String>[];
+        var appliedCount = 0;
+        if (_controller.settings.value.autoApplyAiEdits && reply.proposals.isNotEmpty) {
+          for (final proposal in reply.proposals) {
+            final result = applyProposal(nextProject, proposal.id);
+            if (result.ok) {
+              nextProject = result.project;
+              appliedCount += 1;
+            } else {
+              failures.add(result.error ?? 'Could not apply an edit.');
+            }
+          }
+        }
         _update(() {
           _project.value = nextProject;
           _aiBusy.value = false;
           _saving.value = 'saving';
         });
-        _scheduleSave();
+        _scheduleSave(immediate: appliedCount > 0);
         _scheduleBroadcast();
         _scrollChatSoon();
+        if (appliedCount > 0) {
+          Future.microtask(() => _syncEditorDom());
+          _controller.showToast(
+            failures.isEmpty
+                ? 'AI edited your live ${appliedCount == 1 ? 'file' : 'files'} · $appliedCount ${appliedCount == 1 ? 'edit' : 'edits'} applied, Undo is in chat'
+                : 'Applied $appliedCount AI ${appliedCount == 1 ? 'edit' : 'edits'}; ${failures.length} need review',
+          );
+        } else if (failures.isNotEmpty) {
+          _controller.showToast(failures.first, kind: 'error');
+        }
         return;
       }
     }
@@ -1530,20 +1553,35 @@ class _EditorPageState extends SignalState<EditorPage> {
         _presenceWidget(),
         button(
           [const Icon('history', size: 15), Component.text('History')],
-          classes: 'btn btn-ghost btn-sm hide-md',
-          attributes: {'type': 'button', 'data-testid': 'open-history', 'title': 'Version history (Ctrl/⌘ + S)'},
+          classes: 'btn btn-ghost btn-sm btn-icon-md',
+          attributes: {
+            'type': 'button',
+            'data-testid': 'open-history',
+            'title': 'Version history (Ctrl/⌘ + S)',
+            'aria-label': 'Version history',
+          },
           onClick: () => _openModal('history'),
         ),
         button(
           [const Icon('share', size: 15), Component.text('Share')],
-          classes: 'btn btn-ghost btn-sm hide-md',
-          attributes: {'type': 'button', 'data-testid': 'open-share'},
+          classes: 'btn btn-ghost btn-sm btn-icon-md',
+          attributes: {
+            'type': 'button',
+            'data-testid': 'open-share',
+            'title': 'Share project',
+            'aria-label': 'Share project',
+          },
           onClick: _openShareModal,
         ),
         button(
           [const Icon('settings', size: 17)],
-          classes: 'icon-btn hide-md',
-          attributes: {'type': 'button', 'aria-label': 'Open settings', 'data-testid': 'open-settings'},
+          classes: 'icon-btn',
+          attributes: {
+            'type': 'button',
+            'aria-label': 'Open settings',
+            'title': 'Settings',
+            'data-testid': 'open-settings',
+          },
           onClick: _controller.openSettings,
         ),
         button(
@@ -1558,8 +1596,14 @@ class _EditorPageState extends SignalState<EditorPage> {
         ),
         button(
           [const Icon('sparkles', size: 15), Component.text('AI')],
-          classes: 'btn btn-sm ${_aiOpen.value ? 'btn-soft-violet' : 'btn-ghost'} hide-sm',
-          attributes: {'type': 'button', 'data-testid': 'toggle-ai', 'aria-pressed': '${_aiOpen.value}'},
+          classes: 'btn btn-sm btn-ai-toggle ${_aiOpen.value ? 'btn-soft-violet' : 'btn-ghost'}',
+          attributes: {
+            'type': 'button',
+            'data-testid': 'toggle-ai',
+            'aria-pressed': '${_aiOpen.value}',
+            'aria-label': 'Toggle AI assistant',
+            'title': 'Toggle AI assistant',
+          },
           onClick: () => _update(() => _aiOpen.value = !_aiOpen.value),
         ),
         button(
@@ -2673,14 +2717,34 @@ class _EditorPageState extends SignalState<EditorPage> {
           id: 'ai-chat-scroll',
         ),
         div([
-          div(
-            [
-              const Icon('layers', size: 13),
-              Component.text('Full project in context · ${project.files.length} files · $words words'),
-            ],
-            classes: 'ai-context',
-            attributes: {'data-testid': 'ai-context'},
-          ),
+          div([
+            div(
+              [
+                const Icon('layers', size: 13),
+                Component.text('Full project in context · ${project.files.length} files · $words words'),
+              ],
+              classes: 'ai-context',
+              attributes: {'data-testid': 'ai-context'},
+            ),
+            label(
+              [
+                input<bool>(
+                  type: InputType.checkbox,
+                  id: 'ai-auto-apply',
+                  classes: 'ai-auto-checkbox',
+                  checked: settings.autoApplyAiEdits,
+                  attributes: {'data-testid': 'ai-auto-apply', 'aria-label': 'Auto-apply AI edits to live files'},
+                  onChange: (checked) => _controller.updateSettings(settings.copyWith(autoApplyAiEdits: checked)),
+                ),
+                span([Component.text('Auto-apply')]),
+              ],
+              classes: 'ai-auto-toggle',
+              attributes: {
+                'title':
+                    'When on, AI edits are written straight into your live files as the response arrives. Every edit still has Undo in chat.',
+              },
+            ),
+          ], classes: 'ai-context-row'),
           div([
             textarea(
               [],

@@ -42,7 +42,10 @@ class BibEntry {
 
 String plainBibText(String value) {
   var text = value;
-  text = text.replaceAllMapped(RegExp(r'\\(?:textit|textbf|emph|mathrm|textrm|text)\s*\{([^{}]*)\}'), (match) => match.group(1) ?? '');
+  text = text.replaceAllMapped(
+    RegExp(r'\\(?:textit|textbf|emph|mathrm|textrm|text)\s*\{([^{}]*)\}'),
+    (match) => match.group(1) ?? '',
+  );
   text = text.replaceAll(r'\&', '&').replaceAll(r'\%', '%').replaceAll(r'\_', '_').replaceAll(r'\#', '#');
   text = text.replaceAll('{', '').replaceAll('}', '').replaceAll('~', ' ');
   return text.replaceAll(RegExp(r'\s+'), ' ').trim();

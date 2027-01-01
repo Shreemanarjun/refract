@@ -4469,3 +4469,82 @@ textarea.input {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Compact topbar controls on smaller viewports */
+@media (max-width: 1180px) {
+  .btn-icon-md {
+    width: 32px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .btn-ai-toggle {
+    width: 32px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .save-status {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .editor-topbar [data-testid='theme-toggle'] {
+    display: none;
+  }
+
+  .editor-topbar .presence {
+    display: none;
+  }
+
+  .project-title-btn {
+    max-width: 112px;
+  }
+}
+
+.field-hint-ok {
+  color: var(--green);
+}
+
+.field-label-row .btn-xs {
+  flex: none;
+}
+
+.ai-context-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ai-auto-toggle:hover {
+  color: var(--ink);
+}
+
+.ai-auto-checkbox {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--violet);
+  cursor: pointer;
+}

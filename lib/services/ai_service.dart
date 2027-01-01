@@ -260,3 +260,138 @@ Future<String> requestAiCompletion({
     if (owned) httpClient.close();
   }
 }
+
+// ---------------------------------------------------------------------------
+// Model listing
+// ---------------------------------------------------------------------------
+
+class ModelListRequest {
+  const ModelListRequest({required this.uri, required this.headers, required this.provider});
+
+  final Uri uri;
+  final Map<String, String> headers;
+  final AiProviderPreset provider;
+}
+
+Uri aiModelsEndpoint(String baseUrl, AiProviderPreset provider) {
+  if (provider.protocol == AiProtocol.opencodeGoProxy) {
+    return Uri.parse('https://opencode.ai/inference/go/v1/models');
+  }
+  var base = _trimSlash(baseUrl);
+  if (provider.protocol == AiProtocol.openaiChat) {
+    if (base.endsWith('/chat/completions')) base = base.substring(0, base.length - '/chat/completions'.length);
+    final uri = Uri.parse('$base/models');
+    return uri;
+  }
+  if (base.endsWith('/messages')) base = base.substring(0, base.length - '/messages'.length);
+  final path = base.endsWith('/v1') ? '$base/models' : '$base/v1/models';
+  return Uri.parse(path).replace(queryParameters: {'limit': '100'});
+}
+
+ModelListRequest buildModelListRequest({required AppSettings settings}) {
+  final provider = settings.provider;
+  final key = settings.aiApiKey.trim();
+  if (key.isEmpty && provider.protocol != AiProtocol.opencodeGoProxy) {
+    throw AiServiceException('Add an API key first to fetch models from ${provider.label}.');
+  }
+  switch (provider.protocol) {
+    case AiProtocol.openaiChat:
+      return ModelListRequest(
+        uri: aiModelsEndpoint(settings.aiBaseUrl, provider),
+        headers: {
+          'Authorization': 'Bearer $key',
+          'Accept': 'application/json',
+        },
+        provider: provider,
+      );
+    case AiProtocol.anthropicMessages:
+      return ModelListRequest(
+        uri: aiModelsEndpoint(settings.aiBaseUrl, provider),
+        headers: {
+          'x-api-key': key,
+          'anthropic-version': '2026-10-21',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'Accept': 'application/json',
+        },
+        provider: provider,
+      );
+    case AiProtocol.opencodeGoProxy:
+      return ModelListRequest(
+        uri: aiModelsEndpoint(settings.aiBaseUrl, provider),
+        headers: {
+          if (key.isNotEmpty) 'Authorization': 'Bearer $key',
+          'Accept': 'application/json',
+        },
+        provider: provider,
+      );
+  }
+}
+
+List<String> parseModelList(AiProviderPreset provider, Map<String, dynamic> body) {
+  final data = body['data'];
+  if (data is! List) {
+    final error = body['error'];
+    if (error is Map && error['message'] != null) throw AiServiceException(error['message'].toString());
+    throw AiServiceException('${provider.label} returned an unexpected model list.');
+  }
+  final seen = <String>{};
+  final ids = <String>[];
+  final excluded = RegExp(
+    r'embedding|moderation|whisper|tts|dall-e|audio|realtime|transcribe|image|sora|computer-use|codex',
+    caseSensitive: false,
+  );
+  for (final raw in data) {
+    if (raw is! Map) continue;
+    final id = (raw['id'] ?? '').toString().trim();
+    if (id.isEmpty) continue;
+    if (provider.id == 'opencode-go') {
+      final type = (raw['type'] ?? '').toString().toLowerCase();
+      if (type.isNotEmpty && type != 'chat') continue;
+    }
+    if (provider.id == 'chatgpt' && excluded.hasMatch(id)) continue;
+    if (seen.add(id)) ids.add(id);
+    if (ids.length >= 200) break;
+  }
+  if (ids.isEmpty && provider.id == 'chatgpt') {
+    // If OpenAI introduces a new chat family, fall back to every ID rather than hiding the catalog.
+    for (final raw in data) {
+      if (raw is! Map) continue;
+      final id = (raw['id'] ?? '').toString().trim();
+      if (id.isNotEmpty && seen.add(id)) ids.add(id);
+      if (ids.length >= 200) break;
+    }
+  }
+  if (ids.isEmpty) throw AiServiceException('${provider.label} returned no usable chat models.');
+  return ids;
+}
+
+Future<List<String>> listAiModels({required AppSettings settings, http.Client? client}) async {
+  final request = buildModelListRequest(settings: settings);
+  final owned = client == null;
+  final httpClient = client ?? http.Client();
+  try {
+    final response = await httpClient.get(request.uri, headers: request.headers).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = _providerError(request.provider, response.statusCode, response.body);
+      throw AiServiceException('Could not fetch models: $message');
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      throw AiServiceException('${request.provider.label} returned a model list that was not JSON.');
+    }
+    if (decoded is! Map) throw AiServiceException('${request.provider.label} returned an unexpected model list.');
+    return parseModelList(request.provider, Map<String, dynamic>.from(decoded));
+  } on AiServiceException {
+    rethrow;
+  } on TimeoutException {
+    throw AiServiceException('Fetching models from ${request.provider.label} timed out. Try again.');
+  } catch (_) {
+    throw AiServiceException(
+      'Could not fetch models from ${request.provider.label}. Check your connection and API key${request.provider.protocol == AiProtocol.openaiChat || request.provider.protocol == AiProtocol.anthropicMessages ? '; if your browser blocks a custom gateway, enter the model ID manually' : ''}.',
+    );
+  } finally {
+    if (owned) httpClient.close();
+  }
+}

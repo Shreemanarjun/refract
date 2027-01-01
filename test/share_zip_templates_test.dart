@@ -383,4 +383,120 @@ void main() {
       );
     });
   });
+
+  group('AI model listing', () {
+    test('ChatGPT lists from /models with bearer auth and filters non-chat families', () {
+      const settings = AppSettings(aiProvider: 'chatgpt', aiBaseUrl: 'https://api.openai.com/v1', aiApiKey: 'sk-key');
+      final request = buildModelListRequest(settings: settings);
+      expect(request.uri.toString(), 'https://api.openai.com/v1/models');
+      expect(request.headers['Authorization'], 'Bearer sk-key');
+      final models = parseModelList(aiProviderById('chatgpt'), {
+        'data': [
+          {'id': 'gpt-6.3-astra'},
+          {'id': 'gpt-6.2-sol'},
+          {'id': 'text-embedding-3-large'},
+          {'id': 'whisper-1'},
+          {'id': 'gpt-6.2-sol'},
+          {'id': ''},
+        ],
+      });
+      expect(models, ['gpt-6.3-astra', 'gpt-6.2-sol']);
+    });
+
+    test('Claude lists from /v1/models with Anthropic headers and limit', () {
+      const settings = AppSettings(aiProvider: 'claude', aiBaseUrl: 'https://api.anthropic.com/v1', aiApiKey: 'sk-ant-key');
+      final request = buildModelListRequest(settings: settings);
+      expect(request.uri.toString(), 'https://api.anthropic.com/v1/models?limit=100');
+      expect(request.headers['x-api-key'], 'sk-ant-key');
+      expect(request.headers['anthropic-version'], '2026-10-21');
+      expect(request.headers['anthropic-dangerous-direct-browser-access'], 'true');
+      expect(request.headers.containsKey('Authorization'), isFalse);
+      final models = parseModelList(aiProviderById('claude'), {
+        'data': [
+          {'id': 'claude-sonnet-5-6', 'display_name': 'Claude Sonnet 5.6'},
+          {'id': 'claude-opus-5-6', 'display_name': 'Claude Opus 5.6'},
+        ],
+        'has_more': false,
+      });
+      expect(models, ['claude-sonnet-5-6', 'claude-opus-5-6']);
+    });
+
+    test('OpenCode Go lists chat models from the public endpoint and drops decision/embedding models', () {
+      const settings = AppSettings(aiProvider: 'opencode-go', aiApiKey: 'oc_key_123');
+      final request = buildModelListRequest(settings: settings);
+      expect(request.uri.toString(), 'https://opencode.ai/inference/go/v1/models');
+      expect(request.headers['Authorization'], 'Bearer oc_key_123');
+      final models = parseModelList(aiProviderById('opencode-go'), {
+        'object': 'list',
+        'data': [
+          {'id': 'deepseek-v4.1-flash', 'type': 'chat'},
+          {'id': 'glm-5.3', 'type': 'chat'},
+          {'id': 'text-embedding-3-small', 'type': 'embedding'},
+          {'id': 'gemini-decision-1', 'type': 'decision'},
+          {'id': 'kimi-k3.1-pro'},
+        ],
+      });
+      expect(models, ['deepseek-v4.1-flash', 'glm-5.3', 'kimi-k3.1-pro']);
+    });
+
+    test('model listing without a key is allowed for OpenCode Go and rejected for direct providers', () {
+      final go = buildModelListRequest(settings: const AppSettings(aiProvider: 'opencode-go'));
+      expect(go.uri.toString(), 'https://opencode.ai/inference/go/v1/models');
+      expect(go.headers.containsKey('Authorization'), isFalse);
+      expect(() => buildModelListRequest(settings: const AppSettings(aiProvider: 'chatgpt')), throwsA(predicate((e) => '$e'.contains('Add an API key'))));
+      expect(() => buildModelListRequest(settings: const AppSettings(aiProvider: 'claude')), throwsA(predicate((e) => '$e'.contains('Add an API key'))));
+    });
+
+    test('endpoint builder handles trailing slashes, full chat/messages paths and custom gateways', () {
+      final claude = aiProviderById('claude');
+      expect(aiModelsEndpoint('https://api.anthropic.com', claude).toString(), 'https://api.anthropic.com/v1/models?limit=100');
+      expect(aiModelsEndpoint('https://api.anthropic.com/v1/', claude).toString(), 'https://api.anthropic.com/v1/models?limit=100');
+      expect(aiModelsEndpoint('https://proxy.test/v1/messages', claude).toString(), 'https://proxy.test/v1/models?limit=100');
+      final openAi = aiProviderById('chatgpt');
+      expect(aiModelsEndpoint('https://api.openai.com/v1/', openAi).toString(), 'https://api.openai.com/v1/models');
+      expect(aiModelsEndpoint('https://proxy.test/v1/chat/completions', openAi).toString(), 'https://proxy.test/v1/models');
+    });
+
+    test('parseModelList rejects malformed payloads and falls back when ChatGPT introduces new families', () {
+      expect(() => parseModelList(aiProviderById('chatgpt'), {'data': []}), throwsA(isA<AiServiceException>()));
+      expect(() => parseModelList(aiProviderById('claude'), {'nope': true}), throwsA(isA<AiServiceException>()));
+      expect(parseModelList(aiProviderById('chatgpt'), {
+        'data': [
+          {'id': 'future-chat-model'},
+        ],
+      }), ['future-chat-model']);
+    });
+
+    test('listAiModels sends the request and parses the response', () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({
+          'data': [
+            {'id': 'glm-5.3', 'type': 'chat'},
+            {'id': 'kimi-k3.1-pro', 'type': 'chat'},
+          ],
+        }), 200, headers: {'content-type': 'application/json'});
+      });
+      final models = await listAiModels(
+        settings: const AppSettings(aiProvider: 'opencode-go', aiApiKey: 'oc_key_123'),
+        client: client,
+      );
+      expect(models, ['glm-5.3', 'kimi-k3.1-pro']);
+      expect(captured.url.toString(), 'https://opencode.ai/inference/go/v1/models');
+      expect(captured.headers['authorization'], 'Bearer oc_key_123');
+    });
+
+    test('listAiModels maps provider errors to readable messages', () async {
+      Future<List<String>> run(int status, String body, {String provider = 'chatgpt', String key = 'k'}) {
+        final client = MockClient((_) async => http.Response(body, status, headers: {'content-type': 'application/json'}));
+        return listAiModels(settings: AppSettings(aiProvider: provider, aiApiKey: key), client: client);
+      }
+
+      await expectLater(run(401, '{"error":{"message":"bad key"}}'), throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('rejected the API key'))));
+      await expectLater(run(401, '{"error":{"message":"Invalid credential"}}', provider: 'opencode-go'), throwsA(predicate((e) => '$e'.contains('OpenCode Go rejected'))));
+      await expectLater(run(500, 'oops'), throwsA(predicate((e) => '$e'.contains('Could not fetch models') && '$e'.contains('500'))));
+      await expectLater(run(200, 'not json'), throwsA(predicate((e) => '$e'.contains('not JSON'))));
+    });
+  });
 }

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 import 'package:signals_core/signals_core.dart';
 
 import '../domain/ai_providers.dart';
 import '../domain/models.dart';
+import '../services/ai_service.dart';
 import '../services/browser_service.dart';
 import '../state/app_controller.dart';
 import '../state/signal_state.dart';
@@ -28,6 +31,12 @@ class _SettingsModalState extends SignalState<SettingsModal> {
   final _aiApiKey = signal('');
   final _engine = signal('auto');
   final _error = signal<String?>(null);
+  final _modelOptions = signal<List<String>>(const []);
+  final _fetchedModels = signal<List<String>>(const []);
+  final _fetchingModels = signal(false);
+  final _modelsStatus = signal('');
+  final _modelsError = signal(false);
+  int _modelsSeq = 0;
 
   AppController get _controller => component.controller;
 
@@ -43,6 +52,10 @@ class _SettingsModalState extends SignalState<SettingsModal> {
     _aiModel.value = settings.aiModel;
     _aiApiKey.value = settings.aiApiKey;
     _engine.value = settings.compileEngine;
+    _modelOptions.value = aiProviderById(settings.aiProvider).models;
+    if (settings.aiApiKey.trim().isNotEmpty) {
+      Future.microtask(() => _fetchModels(silent: true));
+    }
   }
 
   @override
@@ -52,6 +65,11 @@ class _SettingsModalState extends SignalState<SettingsModal> {
     _engine.value;
     _aiApiKey.value;
     _error.value;
+    _modelOptions.value;
+    _fetchedModels.value;
+    _fetchingModels.value;
+    _modelsStatus.value;
+    _modelsError.value;
   }
 
   void _selectProvider(String id) {
@@ -62,11 +80,73 @@ class _SettingsModalState extends SignalState<SettingsModal> {
     _aiModel.value = preset.defaultModel;
     _aiApiKey.value = '';
     _error.value = null;
+    _modelsSeq += 1;
+    _fetchingModels.value = false;
+    _modelOptions.value = preset.models;
+    _fetchedModels.value = const [];
+    _modelsStatus.value = '';
+    _modelsError.value = false;
     Future.microtask(() {
       setInputValue('settings-ai-url', preset.baseUrl);
       setInputValue('settings-ai-model', preset.defaultModel);
       setInputValue('settings-ai-key', '');
     });
+  }
+
+  Future<void> _fetchModels({bool silent = false}) async {
+    final preset = _preset;
+    final key = _aiApiKey.value.trim();
+    if (key.isEmpty && preset.id != 'opencode-go') {
+      if (!silent) {
+        _modelsError.value = true;
+        _modelsStatus.value = 'Enter an API key first to fetch models from ${preset.label}.';
+      }
+      return;
+    }
+    final seq = ++_modelsSeq;
+    final baseUrl = _aiBaseUrl.value.trim().isEmpty ? preset.baseUrl : _aiBaseUrl.value.trim();
+    if (!silent) {
+      _fetchingModels.value = true;
+      _modelsError.value = false;
+      _modelsStatus.value = 'Fetching models from ${preset.label}…';
+    }
+    try {
+      final models = await listAiModels(
+        settings: AppSettings(
+          aiProvider: preset.id,
+          aiBaseUrl: baseUrl,
+          aiModel: _aiModel.value,
+          aiApiKey: key,
+        ),
+      );
+      if (!mounted || seq != _modelsSeq || _providerId.value != preset.id) return;
+      _fetchedModels.value = models;
+      _modelOptions.value = models;
+      _fetchingModels.value = false;
+      _modelsError.value = false;
+      _modelsStatus.value =
+          '${models.length} models available from ${preset.label}. Pick one below or keep a custom ID.';
+    } on AiServiceException catch (error) {
+      if (!mounted || seq != _modelsSeq || _providerId.value != preset.id) return;
+      _fetchingModels.value = false;
+      if (!silent) {
+        _modelsError.value = true;
+        _modelsStatus.value = error.message;
+      }
+    } catch (_) {
+      if (!mounted || seq != _modelsSeq || _providerId.value != preset.id) return;
+      _fetchingModels.value = false;
+      if (!silent) {
+        _modelsError.value = true;
+        _modelsStatus.value = 'Could not fetch models from ${preset.label}. Check your connection and API key.';
+      }
+    }
+  }
+
+  void _selectFetchedModel(String id) {
+    if (id.isEmpty) return;
+    _aiModel.value = id;
+    setInputValue('settings-ai-model', id);
   }
 
   void _save() {
@@ -242,8 +322,25 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                 ),
               ], classes: 'field-hint'),
             ], classes: 'field'),
-            label([
-              span([Component.text('Model')], classes: 'field-label'),
+            div([
+              div([
+                span([Component.text('Model')], classes: 'field-label'),
+                button(
+                  [
+                    const Icon('refresh', size: 12),
+                    Component.text(_fetchingModels.value ? 'Fetching…' : 'Fetch models'),
+                  ],
+                  classes: 'btn btn-outline btn-xs',
+                  attributes: {
+                    'type': 'button',
+                    'data-testid': 'settings-fetch-models',
+                    if (_fetchingModels.value) 'disabled': 'disabled',
+                  },
+                  onClick: () {
+                    unawaited(_fetchModels());
+                  },
+                ),
+              ], classes: 'field-label-row'),
               input<String>(
                 classes: 'input',
                 type: InputType.text,
@@ -253,21 +350,46 @@ class _SettingsModalState extends SignalState<SettingsModal> {
                   'placeholder': preset.defaultModel,
                   'list': 'ai-model-options',
                   'data-testid': 'settings-ai-model',
+                  'aria-label': 'Model',
                   'autocomplete': 'off',
                   'spellcheck': 'false',
                 },
                 onInput: (value) => _aiModel.value = value,
               ),
               span([
-                Component.text('Pick a suggestion or type any model ID your account can use.'),
+                Component.text('Type a model ID, choose a suggestion, or fetch the live list from your provider.'),
               ], classes: 'field-hint'),
+              if (_modelsStatus.value.isNotEmpty)
+                p(
+                  [Component.text(_modelsStatus.value)],
+                  classes: 'field-hint ${_modelsError.value ? 'field-hint-warn' : 'field-hint-ok'}',
+                  attributes: {'role': 'status', 'data-testid': 'settings-models-status'},
+                ),
+              if (_fetchedModels.value.isNotEmpty)
+                select(
+                  [
+                    if (!_fetchedModels.value.contains(_aiModel.value))
+                      option([Component.text('Choose a fetched model…')], value: '', selected: true),
+                    for (final model in _fetchedModels.value)
+                      option([Component.text(model)], value: model, selected: model == _aiModel.value),
+                  ],
+                  classes: 'input select-input',
+                  id: 'settings-model-select',
+                  attributes: {
+                    'aria-label': 'Fetched models',
+                    'data-testid': 'settings-model-select',
+                  },
+                  onChange: (values) {
+                    if (values.isNotEmpty) _selectFetchedModel(values.first);
+                  },
+                ),
             ], classes: 'field'),
           ], classes: 'form-grid two'),
           Component.element(
             tag: 'datalist',
             id: 'ai-model-options',
             children: [
-              for (final model in preset.models) Component.element(tag: 'option', attributes: {'value': model}),
+              for (final model in _modelOptions.value) Component.element(tag: 'option', attributes: {'value': model}),
             ],
           ),
           label([

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-build:
+    name: Analyze, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve Dart dependencies
+        run: dart pub get
+
+      - name: Static analysis
+        run: dart analyze --fatal-warnings
+
+      - name: Domain and service unit tests
+        run: dart test
+
+      - name: OpenCode Go proxy tests
+        run: node --test netlify/functions/opencode-go-ai.test.mjs
+
+      - name: Install Jaspr CLI
+        run: dart pub global activate jaspr_cli 0.23.4
+
+      - name: Build static site
+        run: jaspr build
+
+      - name: Upload production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: refract-build
+          path: build/jaspr
+          retention-days: 7
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            Refract release ${{ github.ref_name }}.
+
+            Dokploy deploys this tag automatically to https://refract.shreeman.dev (trigger: On Tag, pattern `v*`).

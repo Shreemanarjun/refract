@@ -1,0 +1,114 @@
+{
+  "date": "2027-01-01T17:55:07.515Z",
+  "node": "v26.13.0",
+  "baseUrl": "http://127.0.0.1:63434",
+  "buildDir": "/Users/shreemanarjunsahu/personal/refract/build/jaspr",
+  "total": 17,
+  "passed": 4,
+  "failed": 13,
+  "durationMs": 224085,
+  "tests": [
+    {
+      "name": "Landing page: content, theme, FAQ, navigation, mobile menu, no errors",
+      "ok": false,
+      "durationMs": 1255,
+      "error": "FAQ should mention OpenCode Go"
+    },
+    {
+      "name": "Projects: create, duplicate, search, export/import zip, delete, templates",
+      "ok": false,
+      "durationMs": 30550,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded."
+    },
+    {
+      "name": "Templates: every gallery template compiles to a real PDF",
+      "ok": true,
+      "durationMs": 13226,
+      "error": null
+    },
+    {
+      "name": "Editor: files, highlighting, snippets, autocomplete, uploads, autosave and reload",
+      "ok": false,
+      "durationMs": 32900,
+      "error": "page.waitForSelector: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"autocomplete-menu\"]') to be visible\u001b[22m\n"
+    },
+    {
+      "name": "Compile: real PDF, download, error log, local AI fix and recompile",
+      "ok": true,
+      "durationMs": 13120,
+      "error": null
+    },
+    {
+      "name": "AI (offline): proofread proposals apply/undo/dismiss, outline, stats, multiple chats",
+      "ok": false,
+      "durationMs": 31831,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#ai-send')\u001b[22m\n"
+    },
+    {
+      "name": "AI (ChatGPT): request shape, apply/undo, 401 handling and error-free history",
+      "ok": false,
+      "durationMs": 31078,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#ai-send')\u001b[22m\n"
+    },
+    {
+      "name": "AI (Claude): Anthropic Messages API defaults, headers, body and proposal undo",
+      "ok": false,
+      "durationMs": 31137,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#ai-send')\u001b[22m\n"
+    },
+    {
+      "name": "AI (OpenCode Go): proxy request, stable session header per thread, new chat rotates session",
+      "ok": false,
+      "durationMs": 31028,
+      "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#ai-send')\u001b[22m\n"
+    },
+    {
+      "name": "Sources: OpenAlex results, BibTeX append, cite insertion, citation picker and errors",
+      "ok": true,
+      "durationMs": 1659,
+      "error": null
+    },
+    {
+      "name": "Review notes and version history: comment lifecycle, snapshots, safety restore, delete",
+      "ok": false,
+      "durationMs": 2660,
+      "error": "The input did not match the regular expression /Before restoring/. Input:\n\n'Snapshot 1 · 11:25 PM\\n' +\n  'Jan 1, 2027 · 11:25 PM · 2 files · main main.tex\\n' +\n  'Restore'\n"
+    },
+    {
+      "name": "Share links: copy, round-trip in fresh browser, import copy, read-only preview and bad links",
+      "ok": true,
+      "durationMs": 3428,
+      "error": null
+    },
+    {
+      "name": "Live co-editing: presence, bidirectional edits, synced comments and clean leave",
+      "ok": false,
+      "durationMs": 196,
+      "error": "page.goto: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:63434/\", waiting until \"load\"\u001b[22m\n"
+    },
+    {
+      "name": "Settings and theme: providers, validation, author, engine, dark mode persistence",
+      "ok": false,
+      "durationMs": 15,
+      "error": "browserContext.newPage: Target page, context or browser has been closed\nBrowser logs:\n\n[pid=4086][err] [4093:16611762:0101/232123.641847:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611703:0101/232123.644366:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611762:0101/232123.644445:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611703:0101/232124.786454:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611762:0101/232124.786520:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611703:0101/232124.787016:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093:16611762:0101/232124.787082:ERROR:ui/display/mac/cv_display_link_mac.mm:221] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670\n[pid=4086][err] [4093"
+    },
+    {
+      "name": "Mobile: landing, dashboard and editor remain usable at 390×844",
+      "ok": false,
+      "durationMs": 0,
+      "error": "browser.newContext: Target page, context or browser has been closed"
+    },
+    {
+      "name": "Accessibility and visual tour: names, labels, dialogs, duplicate ids, screenshots",
+      "ok": false,
+      "durationMs": 1,
+      "error": "browser.newContext: Target page, context or browser has been closed"
+    },
+    {
+      "name": "Model listing: fetch live catalogs for ChatGPT, Claude and OpenCode Go in Settings",
+      "ok": false,
+      "durationMs": 1,
+      "error": "browser.newContext: Target page, context or browser has been closed"
+    }
+  ]
+}
