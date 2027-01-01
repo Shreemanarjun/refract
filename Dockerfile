@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM dart:stable AS build
+FROM dart:3.13.7 AS build
 WORKDIR /app
 
 COPY pubspec.yaml pubspec.lock analysis_options.yaml ./
