@@ -1,3 +1,5 @@
+![Refract — Science writing, refracted through AI](docs/screenshots/banner.jpg)
+
 # Refract
 
 **Science writing, refracted through AI.** An open-source, AI-native LaTeX workspace built with [Jaspr](https://jaspr.site) (Dart), positioned as a self-hostable successor to OpenAI's Prism. Prism went offline on January 1, 2027; Refract keeps the core workflow — LaTeX-native editing, in-context assistance, human-approved changes — in a workspace you own.
@@ -7,17 +9,19 @@
 [![CI](https://github.com/Shreemanarjun/refract/actions/workflows/ci.yml/badge.svg)](https://github.com/Shreemanarjun/refract/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5b4bf5.svg)](LICENSE)
 
-![Refract landing page](docs/screenshots/landing.png)
-
 ## Screenshots
 
-| In-browser LaTeX + live PDF preview | Dark mode |
+| Landing page | In-browser LaTeX + live PDF preview |
 | --- | --- |
-| ![Refract editor with compiled PDF preview](docs/screenshots/editor-compiled.png) | ![Refract editor in dark mode](docs/screenshots/editor-dark.png) |
+| ![Refract landing page](docs/screenshots/landing.png) | ![Refract editor with compiled PDF preview](docs/screenshots/editor-compiled.png) |
 
-| AI edit proposals with diff review | Literature search → BibTeX (OpenAlex) |
+| Dark mode | AI edit proposals with diff review |
 | --- | --- |
-| ![Refract AI assistant showing a proposed diff alongside the compiled PDF](docs/screenshots/editor-ai-proposal.png) | ![Refract Sources tab searching OpenAlex alongside the editor and PDF](docs/screenshots/sources.png) |
+| ![Refract editor in dark mode](docs/screenshots/editor-dark.png) | ![Refract AI assistant showing a proposed diff alongside the compiled PDF](docs/screenshots/editor-ai-proposal.png) |
+
+| Literature search → BibTeX (OpenAlex) | ATS resume template & live score check |
+| --- | --- |
+| ![Refract Sources tab searching OpenAlex alongside the editor and PDF](docs/screenshots/sources.png) | ![Refract ATS resume template with live 100/100 score panel](docs/screenshots/ats-resume.png) |
 
 | Workspace dashboard & templates | AI provider & engine settings |
 | --- | --- |

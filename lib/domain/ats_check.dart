@@ -1,9 +1,9 @@
-/// Pure-Dart ATS (Applicant Tracking System) resume analyzer for LaTeX sources.
-///
-/// Checks both LaTeX/PDF extraction safety (glyph mapping, hyphenation, icon
-/// fonts, tables, multi-column layout, images) and resume content signals
-/// (contact info, standard headings, dates, bullets, action verbs, quantified
-/// impact, and word count).
+// Pure-Dart ATS (Applicant Tracking System) resume analyzer for LaTeX sources.
+//
+// Checks both LaTeX/PDF extraction safety (glyph mapping, hyphenation, icon
+// fonts, tables, multi-column layout, images) and resume content signals
+// (contact info, standard headings, dates, bullets, action verbs, quantified
+// impact, and word count).
 
 enum AtsSeverity { pass, warn, fail }
 
