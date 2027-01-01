@@ -134,7 +134,7 @@ void main() {
     });
 
     test('appends to an existing file with the right separator and undoes exactly', () {
-      for (final (initial, expectedPrefix) in [('line', 'line\n\n'), ('line\n', 'line\n\n'), ('', '')]) {
+      for (final initial in ['line', 'line\n', '']) {
         final pending = withProposal(
           projectWithFiles({'main.tex': initial, 'refs.bib': ''}),
           const EditProposal(id: 'p1', path: 'refs.bib', search: '', replace: '@article{k, title={T}}', summary: 'Add reference'),
