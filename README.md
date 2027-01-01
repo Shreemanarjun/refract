@@ -19,10 +19,10 @@
   - **Live model lists** — each provider has a **Fetch models** button that calls its models endpoint and fills a live dropdown (manual model IDs still accepted).
   - **Streaming replies** — OpenAI/OpenCode Go and Claude responses stream token-by-token; the reply prose appears progressively in the chat bubble while edits are parsed when the response completes. Non-streaming JSON responses still work as a fallback.
   - No key? A deterministic **offline assistant** still proofreads, fixes common compile errors (missing packages, missing `\end{document}`, asset hints), outlines, and reports stats.
-  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history). Auto-apply only edits the active file or files the prompt names explicitly — cross-file proposals are held for manual review so the wrong file is never changed silently. Every proposed edit is validated against the current workspace files before display: exact unique `search` text, valid paths, file limits. Invalid edits trigger one automatic repair turn with the validation errors; anything still invalid is skipped with a clear note. Replies have **Copy** and **Regenerate** actions, failed requests show **Retry** and **Settings** buttons, and OpenCode Go model outages fall back automatically and switch to the working model. Applying AI edits (manual or auto) saves a History snapshot automatically.
+  - Every edit is a structured proposal with a diff, **Apply / Dismiss**, and **Undo** that refuses to overwrite later edits. Toggle **Auto-apply** in the AI panel to write accepted AI edits straight into live files (recorded in Undo history). Auto-apply only edits the active file or files the prompt names explicitly — cross-file proposals are held for manual review so the wrong file is never changed silently. Every proposed edit is validated against the current workspace files before display: exact unique `search` text, valid paths, file limits. Invalid edits trigger one automatic repair turn with the validation errors; anything still invalid is skipped with a clear note. Replies have **Copy** and **Regenerate** actions, failed requests show **Retry** and **Settings** buttons, and OpenCode Go model outages fall back automatically and switch to the working model. Applying AI edits (manual or auto) saves a pre-edit History snapshot automatically and re-runs the last compile when the project has been compiled, so compile fixes verify themselves in the PDF preview. The AI can update several files in one response (for example a section file, `main.tex`, and `references.bib` together) and is instructed to keep cross-file labels, citations, and inputs consistent.
 - **Encrypted chat history.** AI conversations persist across reloads and sessions, encrypted in the browser with **AES-256-GCM**. A random device key lives in IndexedDB (`refract-vault`), separate from workspace data in `localStorage`; plaintext chat titles and messages are never written to storage. Legacy plaintext chats migrate on first save.
 - **Literature → BibTeX.** Search OpenAlex (Crossref fallback), inspect authors/year/venue/citations, add entries to `references.bib`, and insert `\cite{…}` at the cursor. A bibliography panel and citation picker read your `.bib` files.
-  - **Version history.** Manual or `Ctrl/⌘+S` snapshots, plus automatic snapshots whenever an AI suggestion is applied (manual Apply or Auto-apply); restoring keeps a safety snapshot of current files first.
+  - **Version history.** Manual or `Ctrl/⌘+S` snapshots, plus automatic pre-edit snapshots (`Before AI edit · <path>`) whenever an AI suggestion is applied, so History → Restore reverts the change (manual Apply or Auto-apply); restoring keeps a safety snapshot of current files first.
 - **Sharing and local live co-editing.** Snapshot links carry a compressed read-only copy of the project that imports as an editable project; malformed links fail politely. Open tabs in the same browser sync edits, comments, and presence over `BroadcastChannel`.
 - **Review notes.** Comment on a selection or line, jump back to it, resolve/reopen, delete — synced with live tabs.
 - **Editor quality of life.** Light/dark themes, split/editor/PDF layouts, compile log viewer, “Fix with AI” from a failed build, PDF download, keyboard shortcuts (`Ctrl/⌘+S`, `Ctrl/⌘+Enter`), responsive layouts down to phones.
@@ -38,7 +38,7 @@
 | AI | `http` against OpenCode Go proxy, OpenAI Chat Completions, Anthropic Messages |
 | Server | Dart [`dox_core`](https://pub.dev/packages/dox_core) 3.3.3 — `bin/server.dart` serves the client, `/healthz`, and the `/api/ai/opencode-go` relay; compiled with `dox build` into a native bundle for Docker |
 | Hosting | Dokploy at <https://dokploy.shreeman.dev>, auto-deploy on `v*` tags → <https://refract.shreeman.dev> |
-| Version | Current release shown as a clickable badge (`v0.1.6`) on landing, workspace, editor, share and settings; `/healthz` returns `{"ok":true,"service":"refract","version":"0.1.6"}` |
+| Version | Current release shown as a clickable badge (`v0.1.7`) on landing, workspace, editor, share and settings; `/healthz` returns `{"ok":true,"service":"refract","version":"0.1.7"}` |
 
 ## Repository layout
 
@@ -148,7 +148,7 @@ Production runs on Dokploy at <https://dokploy.shreeman.dev> as the **Refract** 
 
 ```sh
 # Bump lib/domain/version.dart and pubspec.yaml together first (checked by test/version_test.dart)
-git tag v0.1.6 && git push origin v0.1.6
+git tag v0.1.7 && git push origin v0.1.6
 ```
 
 Full runbook, manual redeploy steps, and troubleshooting: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

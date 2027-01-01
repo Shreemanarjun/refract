@@ -3,10 +3,14 @@ import 'dart:convert';
 import 'models.dart';
 
 class AiResponse {
-  const AiResponse({required this.reply, required this.proposals});
+  const AiResponse({required this.reply, required this.proposals, this.parseIssue});
 
   final String reply;
   final List<EditProposal> proposals;
+
+  /// Set when the model output did not follow the expected JSON schema, so the
+  /// caller can run a repair turn instead of silently showing no edits.
+  final String? parseIssue;
 }
 
 class ProposalResult {
@@ -56,42 +60,76 @@ Project _replaceProposal(Project project, _ProposalLookup lookup, EditProposal n
 
 AiResponse parseAiResponse(String content) {
   var text = content.trim();
-  if (text.isEmpty) return const AiResponse(reply: 'The model returned an empty response.', proposals: []);
+  if (text.isEmpty) {
+    return const AiResponse(
+      reply: 'The model returned an empty response.',
+      proposals: [],
+      parseIssue: 'The model returned an empty response. Reply with the JSON object {"reply":"...","edits":[...]}.',
+    );
+  }
   final fence = RegExp(r'^```(?:json)?\s*([\s\S]*?)\s*```$', caseSensitive: false);
   final fenced = fence.firstMatch(text);
   if (fenced != null) text = fenced.group(1)!.trim();
 
   Map<String, dynamic>? parsed;
+  String? parseIssue;
   try {
     final decoded = jsonDecode(text);
-    if (decoded is Map) parsed = Map<String, dynamic>.from(decoded);
+    if (decoded is Map) {
+      parsed = Map<String, dynamic>.from(decoded);
+    } else {
+      parseIssue = 'Response JSON must be an object with "reply" and "edits", not ${decoded.runtimeType}.';
+    }
   } catch (_) {
     final first = text.indexOf('{');
     final last = text.lastIndexOf('}');
     if (first != -1 && last > first) {
       try {
         final decoded = jsonDecode(text.substring(first, last + 1));
-        if (decoded is Map) parsed = Map<String, dynamic>.from(decoded);
+        if (decoded is Map) {
+          parsed = Map<String, dynamic>.from(decoded);
+        } else {
+          parseIssue = 'Response JSON must be an object with "reply" and "edits", not ${decoded.runtimeType}.';
+        }
       } catch (_) {
         parsed = null;
       }
     }
+    parseIssue ??= 'Response was not valid JSON. Return only a JSON object with "reply" and "edits".';
   }
   if (parsed == null) {
-    return AiResponse(reply: content.trim(), proposals: const []);
+    return AiResponse(reply: content.trim(), proposals: const [], parseIssue: parseIssue);
   }
+
   final replyRaw = parsed['reply'];
   final reply = replyRaw is String && replyRaw.trim().isNotEmpty ? replyRaw.trim() : 'Here are the suggested changes.';
-  final proposals = <EditProposal>[];
+  final hasEditsKey = parsed.containsKey('edits') || parsed.containsKey('proposals');
   final rawEdits = parsed['edits'] ?? parsed['proposals'];
+  if (!hasEditsKey) {
+    parseIssue ??= 'Response JSON is missing the "edits" array; include "edits": [] when there are no changes.';
+  } else if (rawEdits is! List) {
+    parseIssue ??= 'Response "edits" must be an array, not ${rawEdits.runtimeType}.';
+  }
+  final proposals = <EditProposal>[];
+  var skipped = 0;
   if (rawEdits is List) {
     for (final raw in rawEdits) {
-      if (raw is! Map || proposals.length >= 20) continue;
+      if (raw is! Map) {
+        skipped += 1;
+        continue;
+      }
+      if (proposals.length >= 20) {
+        skipped += 1;
+        continue;
+      }
       final map = Map<String, dynamic>.from(raw);
       final path = (map['path'] ?? '').toString().trim().normalizedPath;
       final search = (map['search'] ?? '').toString();
       final replace = (map['replace'] ?? '').toString();
-      if (path.isEmpty || (search.isEmpty && replace.isEmpty)) continue;
+      if (path.isEmpty || (search.isEmpty && replace.isEmpty)) {
+        skipped += 1;
+        continue;
+      }
       final summary = (map['summary'] ?? '').toString().trim();
       proposals.add(
         EditProposal(
@@ -104,7 +142,10 @@ AiResponse parseAiResponse(String content) {
       );
     }
   }
-  return AiResponse(reply: reply, proposals: proposals);
+  if (skipped > 0) {
+    parseIssue ??= '$skipped edit entr${skipped == 1 ? 'y was' : 'ies were'} missing a path, search, or replace value.';
+  }
+  return AiResponse(reply: reply, proposals: proposals, parseIssue: parseIssue);
 }
 
 class ProposalValidation {
@@ -190,25 +231,33 @@ class AiResponseCheck {
   /// Response with canonicalized paths and only valid proposals.
   final AiResponse response;
 
-  /// Human-readable validation issues for the repair prompt.
+  /// Human-readable validation/schema issues for the repair prompt.
   final List<String> issues;
   final List<EditProposal> invalidProposals;
 
-  bool get valid => invalidProposals.isEmpty;
+  bool get valid => issues.isEmpty;
 }
 
 /// Validates every AI edit against [project], canonicalizing path casing and
-/// separating valid proposals from ones that cannot be applied.
+/// simulating edits in order so a later edit cannot rely on text an earlier
+/// edit already changed. Invalid proposals and schema problems become issues
+/// for the one-turn repair pass.
 AiResponseCheck checkAiResponse(Project project, AiResponse response) {
   final proposals = <EditProposal>[];
   final issues = <String>[];
   final invalid = <EditProposal>[];
+  if (response.parseIssue != null && response.parseIssue!.isNotEmpty) {
+    issues.add(response.parseIssue!);
+  }
+  var shadow = project;
   for (var i = 0; i < response.proposals.length; i++) {
     final proposal = response.proposals[i];
-    final validation = validateAiProposal(project, proposal);
+    final validation = validateAiProposal(shadow, proposal);
     if (validation.ok && validation.path != null) {
       final canonical = validation.path!;
-      proposals.add(canonical == proposal.path ? proposal : proposal.copyWith(path: canonical));
+      final normalized = canonical == proposal.path ? proposal : proposal.copyWith(path: canonical);
+      proposals.add(normalized);
+      shadow = _applyProposalToShadow(shadow, normalized);
     } else {
       invalid.add(proposal);
       issues.add('Edit ${i + 1} for "${proposal.path}" (${proposal.summary}): ${validation.error}');
@@ -219,6 +268,24 @@ AiResponseCheck checkAiResponse(Project project, AiResponse response) {
     issues: issues,
     invalidProposals: invalid,
   );
+}
+
+Project _applyProposalToShadow(Project project, EditProposal proposal) {
+  final files = Map<String, ProjectFile>.from(project.files);
+  final existing = files[proposal.path];
+  if (proposal.search.isEmpty) {
+    if (existing == null) {
+      files[proposal.path] = ProjectFile(path: proposal.path, content: proposal.replace);
+    } else {
+      final separator = existing.content.isEmpty ? '' : (existing.content.endsWith('\n') ? '\n' : '\n\n');
+      files[proposal.path] = existing.copyWith(content: '${existing.content}$separator${proposal.replace}');
+    }
+  } else {
+    files[proposal.path] = existing!.copyWith(
+      content: existing.content.replaceFirst(proposal.search, proposal.replace),
+    );
+  }
+  return project.copyWith(files: files);
 }
 
 /// Prompt sent back to the model when its first set of edits did not validate.

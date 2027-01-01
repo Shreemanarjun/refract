@@ -1357,8 +1357,9 @@ class _EditorPageState extends SignalState<EditorPage> {
         final content = result.content;
         if (result.model.isNotEmpty) usedModel = result.model;
         if (result.fallback) fallbackFrom = settings.aiModel;
-        var check = checkAiResponse(project, parseAiResponse(content));
-        if (!check.valid && project.files.isNotEmpty) {
+        final liveProject = _project.value ?? project;
+        var check = checkAiResponse(liveProject, parseAiResponse(content));
+        if (!check.valid && liveProject.files.isNotEmpty) {
           // One self-repair pass: send the validation errors back to the model
           // so invalid search fragments or paths become exact, applicable edits.
           _aiStreamingRaw = '';
@@ -1370,8 +1371,16 @@ class _EditorPageState extends SignalState<EditorPage> {
             });
           }
           try {
+            final liveNow = _project.value ?? liveProject;
+            final repairBase = buildAiMessages(
+              thread,
+              project: liveNow,
+              activeFile: _activeFile.value,
+              compileError: compileError,
+              compileLog: compileLog,
+            );
             final repairMessages = <Map<String, String>>[
-              ...messages,
+              ...repairBase,
               {'role': 'assistant', 'content': content},
               {'role': 'user', 'content': buildEditRepairPrompt(check.issues)},
             ];
@@ -1399,10 +1408,11 @@ class _EditorPageState extends SignalState<EditorPage> {
             );
             if (repair.model.isNotEmpty) usedModel = repair.model;
             if (repair.fallback) fallbackFrom = settings.aiModel;
-            final repaired = checkAiResponse(project, parseAiResponse(repair.content));
-            if (repaired.invalidProposals.length < check.invalidProposals.length ||
-                (repaired.invalidProposals.length == check.invalidProposals.length &&
-                    repaired.response.proposals.length >= check.response.proposals.length)) {
+            final repaired = checkAiResponse(liveNow, parseAiResponse(repair.content));
+            if (repaired.issues.length < check.issues.length ||
+                (repaired.issues.length == check.issues.length && repaired.issues.isEmpty) ||
+                (repaired.issues.length == check.issues.length &&
+                    repaired.response.proposals.length > check.response.proposals.length)) {
               check = repaired;
             }
           } catch (_) {
@@ -1415,6 +1425,9 @@ class _EditorPageState extends SignalState<EditorPage> {
           final count = check.invalidProposals.length;
           replyText =
               '$replyText\n\n$count suggested ${count == 1 ? 'edit was' : 'edits were'} skipped because ${count == 1 ? 'it did' : 'they did'} not match the current workspace files ($skippedPaths).';
+        } else if (check.issues.isNotEmpty) {
+          replyText =
+              '$replyText\n\nThe response could not be parsed as a valid edit proposal, so no edits were applied. Try Regenerate or rephrase the request.';
         }
         reply = ChatMessage(
           id: newId('msg'),
@@ -1489,7 +1502,14 @@ class _EditorPageState extends SignalState<EditorPage> {
             }
           }
           if (eligible.isNotEmpty) {
-            nextProject = pushUndo(nextProject, label: 'AI live edit');
+            final targetPaths = <String>{};
+            for (final proposal in reply.proposals) {
+              if (eligible.contains(proposal.id)) targetPaths.add(proposal.path);
+            }
+            // Snapshot the pre-edit files so History → Restore undoes the AI change.
+            final snapshot = withVersionSnapshot(nextProject, 'Before AI edit · ${targetPaths.join(', ')}');
+            final snapshotId = snapshot.versions.last.id;
+            nextProject = pushUndo(snapshot, label: 'AI live edit');
             for (final proposal in reply.proposals) {
               if (!eligible.contains(proposal.id)) continue;
               final result = applyProposal(nextProject, proposal.id);
@@ -1501,8 +1521,10 @@ class _EditorPageState extends SignalState<EditorPage> {
                 failures.add(result.error ?? 'Could not apply an edit.');
               }
             }
-            if (appliedCount > 0) {
-              nextProject = withVersionSnapshot(nextProject, 'AI edit · ${appliedPaths.join(', ')}');
+            if (appliedCount == 0 && nextProject.versions.isNotEmpty && nextProject.versions.last.id == snapshotId) {
+              nextProject = nextProject.copyWith(
+                versions: nextProject.versions.sublist(0, nextProject.versions.length - 1),
+              );
             }
           }
         }
@@ -1523,6 +1545,7 @@ class _EditorPageState extends SignalState<EditorPage> {
         }
         if (appliedCount > 0) {
           Future.microtask(() => _syncEditorDom());
+          _recompileAfterAiApply();
           final editedFiles = appliedPaths.join(', ');
           final heldNote = heldPaths.isEmpty
               ? ''
@@ -1603,21 +1626,35 @@ class _EditorPageState extends SignalState<EditorPage> {
     final project = _project.value;
     if (project == null) return;
     final proposal = _proposalById(project, proposalId);
-    final result = applyProposal(pushUndo(project, label: 'AI edit'), proposalId);
+    final label = 'Before AI edit · ${proposal == null || proposal.path.isEmpty ? 'applied' : proposal.path}';
+    // Snapshot the pre-edit files so History → Restore undoes this AI change.
+    final before = withVersionSnapshot(project, label);
+    final result = applyProposal(pushUndo(before, label: 'AI edit'), proposalId);
     if (!result.ok) {
       _controller.showToast(result.error!, kind: 'error');
       return;
     }
-    final label = 'AI edit · ${proposal == null || proposal.path.isEmpty ? 'applied' : proposal.path}';
-    _commit(withVersionSnapshot(result.project, label), immediate: true);
+    _commit(result.project, immediate: true);
     Future.microtask(() => _syncEditorDom());
-    _controller.showToast('Edit applied · snapshot saved to History');
+    _recompileAfterAiApply();
+    _controller.showToast('Edit applied · pre-edit snapshot saved to History');
   }
 
   Future<void> _copyAssistantText(String text) async {
     final ok = await copyToClipboard(text);
     if (!mounted) return;
     _controller.showToast(ok ? 'Reply copied' : 'Clipboard is blocked by the browser.', kind: ok ? 'info' : 'error');
+  }
+
+  /// After AI edits change files, re-run the last compile automatically if the
+  /// author had already compiled. This turns a successful AI compile fix into
+  /// a fresh PDF without another manual click.
+  void _recompileAfterAiApply() {
+    if (!mounted || _compileResult.value == null || _compiling.value) return;
+    Future.microtask(() {
+      if (!mounted || _compiling.value || _compileResult.value == null) return;
+      unawaited(_compile());
+    });
   }
 
   void _undoProposal(String proposalId) {

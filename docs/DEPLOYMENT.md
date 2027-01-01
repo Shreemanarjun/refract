@@ -11,7 +11,7 @@
 | Build | Dockerfile (Dart 3.13.7: `jaspr build` + `dox build` native bundle → Debian Bookworm slim runtime, non-root, port 3000) |
 | Container port | `3000` |
 | Domain | `refract.shreeman.dev`, HTTPS via Traefik + Let's Encrypt |
-| Health check | `GET /healthz` → `{"ok":true,"service":"refract","version":"0.1.6"}` |
+| Health check | `GET /healthz` → `{"ok":true,"service":"refract","version":"0.1.7"}` |
 | Auto deploy | **On Tag**, patterns `v*`, Auto Deploy enabled |
 
 DNS needs no extra records: the existing proxied wildcard `*.shreeman.dev → 189.72.188.58` covers `refract.shreeman.dev`.
@@ -23,7 +23,7 @@ Dokploy is configured with trigger type **On Tag**, tag pattern `v*`, and Auto D
 ```sh
 # 1. Bump the version in lib/domain/version.dart and pubspec.yaml together
 #    (test/version_test.dart fails CI if they drift).
-git tag v0.1.6
+git tag v0.1.7
 git push origin v0.1.6
 ```
 
