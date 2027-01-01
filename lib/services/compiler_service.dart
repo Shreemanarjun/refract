@@ -182,10 +182,10 @@ Future<CompileOutcome> compileProject(
 
   final raw = await _invokeCompiler(project, engine: 'pdflatex', onProgress: onProgress);
   if (raw.success) return raw;
-  if (!isMissingTextCompanionFontFailure(error: raw.error, log: raw.log)) return raw;
+  if (!needsPdfLatexCompatRetry(error: raw.error, log: raw.log)) return raw;
   final compat = makePdfLatexCompatible(main.content);
   if (!compat.changed) return raw;
-  onProgress?.call('compat', 'Adapting list labels for the bundled pdfLaTeX fonts');
+  onProgress?.call('compat', 'Applying pdfLaTeX font and list compatibility');
   final fallback = await _invokeCompiler(
     project,
     engine: 'pdflatex',

@@ -206,6 +206,162 @@ Body stays identical.
       expect(makePdfLatexCompatible(result.source).changed, isFalse);
     });
 
+    test('injects Latin Modern for T1 fontenc, textcomp and elsarticle without duplicating it', () {
+      const t1 =
+          r'\documentclass{article}\usepackage[T1]{fontenc}\begin{document}caf\'
+          'e\end{document}';
+      final a = makePdfLatexCompatible(t1);
+      expect(a.injectedLatinModern, isTrue);
+      expect(a.summary, contains('switched to Latin Modern'));
+      expect(a.source, contains(r'\usepackage{lmodern}'));
+      expect(a.source.indexOf(r'\usepackage{lmodern}'), lessThan(a.source.indexOf(r'\begin{document}')));
+      final again = makePdfLatexCompatible(a.source);
+      expect(again.injectedLatinModern, isFalse);
+      expect(again.changed, isFalse);
+
+      final textcomp = makePdfLatexCompatible(
+        r'\documentclass{article}\usepackage{textcomp}\begin{document}\textdegree\end{document}',
+      );
+      expect(textcomp.injectedLatinModern, isTrue);
+      expect(textcomp.source, contains(r'\usepackage{lmodern}'));
+
+      final withLmodern = makePdfLatexCompatible(
+        r'\documentclass{article}\usepackage[T1]{fontenc}\usepackage{lmodern}\begin{document}x\end{document}',
+      );
+      expect(withLmodern.injectedLatinModern, isFalse);
+      expect(withLmodern.changed, isFalse);
+
+      final els = makePdfLatexCompatible(r'\documentclass{elsarticle}\begin{document}Hello\end{document}');
+      expect(els.injectedLatinModern, isTrue);
+      expect(els.source, contains(r'\usepackage{lmodern}'));
+      expect(
+        makePdfLatexCompatible(r'\documentclass{article}\begin{document}Plain\end{document}').injectedLatinModern,
+        isFalse,
+      );
+    });
+
+    test('drops unsupported font packages and switches to Latin Modern', () {
+      const unsupported = [
+        'mathptmx',
+        'mathptm',
+        'mathpazo',
+        'times',
+        'helvet',
+        'newtxtext',
+        'newtxmath',
+        'newpxtext',
+        'newpxmath',
+        'txfonts',
+        'pxfonts',
+        'XCharter',
+        'xcharter',
+        'charter',
+        'fourier',
+        'fouriernc',
+        'utopia',
+        'bookman',
+        'newcent',
+        'cmbright',
+        'arev',
+        'kerkis',
+        'sourcesanspro',
+        'roboto',
+        'noto',
+        'opensans',
+        'fira',
+        'lato',
+        'raleway',
+        'cochineal',
+        'crimson',
+        'gentium',
+        'mathdesign',
+      ];
+      for (final pkg in unsupported) {
+        final source = '\\documentclass{article}\n\\usepackage[sc]{$pkg}\n\\begin{document}Hi\end{document}';
+        final result = makePdfLatexCompatible(source);
+        expect(result.removedPackages, [pkg], reason: pkg);
+        expect(result.source, isNot(contains('$pkg}')), reason: '$pkg was not stripped');
+        expect(result.source, isNot(contains('$pkg,')), reason: '$pkg was not stripped');
+        expect(result.injectedLatinModern, isTrue, reason: '$pkg should trigger Latin Modern');
+        expect(result.source, contains(r'\usepackage{lmodern}'), reason: pkg);
+        expect(result.summary, contains('switched to Latin Modern'), reason: pkg);
+      }
+      // Multi-package line keeps working packages.
+      final mixed = makePdfLatexCompatible(
+        r'\documentclass{article}\usepackage{amsmath, mathptmx, xcolor}\begin{document}Hi\end{document}',
+      );
+      expect(mixed.removedPackages, ['mathptmx']);
+      expect(mixed.source, contains(r'\usepackage{amsmath,xcolor}'));
+      expect(mixed.injectedLatinModern, isTrue);
+    });
+
+    test('keeps bundled font packages that compile in the browser bundle', () {
+      const supported = [
+        'lmodern',
+        'libertine',
+        'libertinus',
+        'ebgaramond',
+        'kpfonts',
+        'stix2',
+        'mlmodern',
+        'courier',
+        'tgtermes',
+        'tgheros',
+        'tgpagella',
+        'tgbonum',
+        'tgschola',
+        'tgadventor',
+        'fontawesome5',
+        'pifont',
+      ];
+      for (final pkg in supported) {
+        final source = '\\documentclass{article}\n\\usepackage{$pkg}\n\\begin{document}Hi\end{document}';
+        final result = makePdfLatexCompatible(source);
+        expect(result.removedPackages, isEmpty, reason: pkg);
+        expect(result.source, contains('\\usepackage{$pkg}'), reason: pkg);
+        expect(result.injectedLatinModern, isFalse, reason: pkg);
+        expect(result.changed, isFalse, reason: pkg);
+      }
+    });
+
+    test('needsPdfLatexCompatRetry recognises repairable font and fontenc failures', () {
+      expect(
+        needsPdfLatexCompatRetry(
+          error: '/main.tex: pdfTeX error: /bin/busytex (file ecrm1000): Font ecrm1000 at 600 not found',
+          log: '',
+        ),
+        isTrue,
+      );
+      expect(
+        needsPdfLatexCompatRetry(
+          error: '/main.tex:3: Font OT1/ptm/m/n/10=ptmr7t at 10.0pt not loadable: Metric (TFM) file not found.',
+          log: '',
+        ),
+        isTrue,
+      );
+      expect(
+        needsPdfLatexCompatRetry(
+          error: '/main.tex: pdfTeX error: /bin/busytex (file putr8a.pfb): cannot open Type 1 font file for reading',
+          log: '',
+        ),
+        isTrue,
+      );
+      expect(
+        needsPdfLatexCompatRetry(
+          error: '/main.tex: pdfTeX error: /bin/busytex (file tcrm1095): Font tcrm1095 at 600 not found',
+          log: '',
+        ),
+        isTrue,
+      );
+      expect(
+        needsPdfLatexCompatRetry(
+          error: '/main.tex:12: Undefined control sequence.',
+          log: '! Undefined control sequence.',
+        ),
+        isFalse,
+      );
+    });
+
     test('recognises missing Text Companion font failures used by default itemize labels', () {
       expect(
         isMissingTextCompanionFontFailure(

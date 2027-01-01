@@ -4631,3 +4631,37 @@ textarea.input {
   background: var(--violet);
   animation: blink 1s steps(2, start) infinite;
 }
+
+
+.compile-diagnosis {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diagnosis-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+
+.diagnosis-summary {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.diagnosis-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+}

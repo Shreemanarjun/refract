@@ -15,8 +15,10 @@ import '../components/ui_helpers.dart';
 import '../domain/ai_prompt.dart';
 import '../domain/ai_stream.dart';
 import '../domain/bibtex.dart';
+import '../domain/compile_diagnostics.dart';
 import '../domain/edit_history.dart';
 import '../domain/edit_proposals.dart';
+import '../domain/edit_targets.dart';
 import '../domain/file_utils.dart';
 import '../domain/highlight.dart';
 import '../domain/literature.dart';
@@ -1412,16 +1414,35 @@ class _EditorPageState extends SignalState<EditorPage> {
         currentThreads[threadIndex] = currentThread.copyWith(messages: [...currentThread.messages, reply]);
         var nextProject = current.copyWith(threads: currentThreads, updatedAt: DateTime.now().toUtc());
         final failures = <String>[];
+        final appliedPaths = <String>[];
+        final heldPaths = <String>[];
         var appliedCount = 0;
         if (_controller.settings.value.autoApplyAiEdits && reply.proposals.isNotEmpty) {
-          nextProject = pushUndo(nextProject, label: 'AI live edit');
+          final eligible = <String>{};
           for (final proposal in reply.proposals) {
-            final result = applyProposal(nextProject, proposal.id);
-            if (result.ok) {
-              nextProject = result.project;
-              appliedCount += 1;
-            } else {
-              failures.add(result.error ?? 'Could not apply an edit.');
+            if (proposalMatchesPromptTarget(
+              prompt,
+              nextProject,
+              activeFile: _activeFile.value,
+              proposalPath: proposal.path,
+            )) {
+              eligible.add(proposal.id);
+            } else if (!heldPaths.contains(proposal.path)) {
+              heldPaths.add(proposal.path);
+            }
+          }
+          if (eligible.isNotEmpty) {
+            nextProject = pushUndo(nextProject, label: 'AI live edit');
+            for (final proposal in reply.proposals) {
+              if (!eligible.contains(proposal.id)) continue;
+              final result = applyProposal(nextProject, proposal.id);
+              if (result.ok) {
+                nextProject = result.project;
+                appliedCount += 1;
+                if (!appliedPaths.contains(proposal.path)) appliedPaths.add(proposal.path);
+              } else {
+                failures.add(result.error ?? 'Could not apply an edit.');
+              }
             }
           }
         }
@@ -1442,10 +1463,18 @@ class _EditorPageState extends SignalState<EditorPage> {
         }
         if (appliedCount > 0) {
           Future.microtask(() => _syncEditorDom());
+          final editedFiles = appliedPaths.join(', ');
+          final heldNote = heldPaths.isEmpty
+              ? ''
+              : ' · ${heldPaths.length} for another file held for review (${heldPaths.join(', ')})';
           _controller.showToast(
             failures.isEmpty
-                ? 'AI edited your live ${appliedCount == 1 ? 'file' : 'files'} · $appliedCount ${appliedCount == 1 ? 'edit' : 'edits'} applied, Undo is in chat'
-                : 'Applied $appliedCount AI ${appliedCount == 1 ? 'edit' : 'edits'}; ${failures.length} need review',
+                ? 'AI edited $editedFiles · $appliedCount ${appliedCount == 1 ? 'edit' : 'edits'} applied, Undo is in chat$heldNote'
+                : 'Applied $appliedCount AI ${appliedCount == 1 ? 'edit' : 'edits'} to $editedFiles; ${failures.length} need review$heldNote',
+          );
+        } else if (heldPaths.isNotEmpty) {
+          _controller.showToast(
+            'Held ${heldPaths.length} AI ${heldPaths.length == 1 ? 'edit' : 'edits'} for review — ${heldPaths.join(', ')} ${heldPaths.length == 1 ? 'is' : 'are'} not the active file (${_activeFile.value ?? nextProject.mainFile})',
           );
         } else if (failures.isNotEmpty) {
           _controller.showToast(failures.first, kind: 'error');
@@ -2651,6 +2680,9 @@ class _EditorPageState extends SignalState<EditorPage> {
 
   Component _previewPane() {
     final compile = _compileResult.value;
+    final diagnosis = compile != null && !compile.success
+        ? diagnoseCompileFailure(error: compile.error, log: compile.log)
+        : null;
     final status = _compiling.value
         ? 'Compiling'
         : (compile == null ? 'Not compiled' : (compile.success ? 'Ready' : 'Error'));
@@ -2781,6 +2813,28 @@ class _EditorPageState extends SignalState<EditorPage> {
                       },
                     ),
                   ], classes: 'error-actions'),
+                  if (diagnosis != null)
+                    div(
+                      [
+                        div([
+                          const Icon('info', size: 14),
+                          Component.text('How to fix it'),
+                        ], classes: 'diagnosis-title'),
+                        p(
+                          [Component.text(diagnosis.summary)],
+                          classes: 'diagnosis-summary',
+                          attributes: {'data-testid': 'compile-guidance-summary'},
+                        ),
+                        ul(
+                          [
+                            for (final step in diagnosis.steps) li([Component.text(step)]),
+                          ],
+                          classes: 'diagnosis-steps',
+                        ),
+                      ],
+                      classes: 'compile-diagnosis',
+                      attributes: {'data-testid': 'compile-guidance'},
+                    ),
                 ], classes: 'error-card'),
                 div([
                   div([
@@ -3146,6 +3200,17 @@ class _EditorPageState extends SignalState<EditorPage> {
                     if (_aiBusy.value) 'disabled': 'disabled',
                   },
                   onClick: _aiBusy.value ? null : () => unawaited(_retryAiMessage(message)),
+                ),
+                button(
+                  [const Icon('settings', size: 12), Component.text('Settings')],
+                  classes: 'btn btn-ghost btn-xs',
+                  attributes: {
+                    'type': 'button',
+                    'title': 'Open AI provider settings',
+                    'aria-label': 'Open AI provider settings',
+                    'data-testid': 'ai-error-settings',
+                  },
+                  onClick: _controller.openSettings,
                 ),
               ],
               classes: 'msg-retry',

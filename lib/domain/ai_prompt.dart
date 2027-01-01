@@ -19,6 +19,7 @@ Reply with a single JSON object and nothing else, using this exact shape:
 
 Rules for edits:
 - Only propose an edit when the user asks for a change to the project. Otherwise return an empty edits array.
+- Always use the exact path from the project. When the request refers to "this file", "current file", "here", or does not name a file, target the ACTIVE FILE / DEFAULT EDIT TARGET only; never redirect an edit to another file unless the user explicitly names it.
 - "search" must be copied exactly from the target file and must occur exactly once. Include enough surrounding text to make it unique.
 - To append content (for example a new BibTeX entry), set "search" to "" and put the appended text in "replace". For a new file, set "search" to "" and "path" to a new valid path.
 - Never use absolute paths, "..", or spaces at the start of a path.
@@ -35,10 +36,16 @@ String buildProjectContext(
   String? compileLog,
   int maxFileChars = 80000,
 }) {
+  final active = activeFile ?? project.mainFile;
   final buffer = StringBuffer()
     ..writeln('PROJECT: ${project.name}')
     ..writeln('MAIN FILE: ${project.mainFile}')
-    ..writeln('ACTIVE FILE: ${activeFile ?? project.mainFile}');
+    ..writeln('ACTIVE FILE: $active')
+    ..writeln('DEFAULT EDIT TARGET: $active')
+    ..writeln(
+      'When the user says "this file", "current file", "here", or does not name a file, every edit path must be DEFAULT EDIT TARGET. '
+      'Only edit a different file when the user explicitly names that file (for example references.bib for citations) or asks to create it.',
+    );
   if (compileError != null && compileError.trim().isNotEmpty) {
     buffer.writeln('LAST COMPILE ERROR: ${compileError.trim()}');
     if (compileLog != null && compileLog.trim().isNotEmpty) {

@@ -13,6 +13,7 @@ class LatexCompatResult {
     this.removedCommands = 0,
     this.unicodeReplacements = 0,
     this.patchedItemize = false,
+    this.injectedLatinModern = false,
   });
 
   final String source;
@@ -21,19 +22,22 @@ class LatexCompatResult {
   final int removedCommands;
   final int unicodeReplacements;
   final bool patchedItemize;
+  final bool injectedLatinModern;
 
   bool get changed =>
       removedPackages.isNotEmpty ||
       removedOptions.isNotEmpty ||
       removedCommands > 0 ||
       unicodeReplacements > 0 ||
-      patchedItemize;
+      patchedItemize ||
+      injectedLatinModern;
 
   String get summary {
     final parts = <String>[];
     if (removedPackages.isNotEmpty) parts.add('removed ${removedPackages.toSet().join(', ')}');
     if (removedOptions.isNotEmpty) parts.add('removed babel ${removedOptions.toSet().join(', ')}');
     if (removedCommands > 0) parts.add('$removedCommands font/language command${removedCommands == 1 ? '' : 's'}');
+    if (injectedLatinModern) parts.add('switched to Latin Modern fonts');
     if (patchedItemize) parts.add('mapped itemize bullets to math symbols');
     if (unicodeReplacements > 0) parts.add('$unicodeReplacements Unicode symbol${unicodeReplacements == 1 ? '' : 's'}');
     return parts.join(', ');
@@ -48,6 +52,55 @@ const _xelatexOnlyPackages = {
   'xeCJK',
   'xeCJKfntef',
   'mathspec',
+};
+
+/// Font packages whose Type 1/TFM files are not shipped in Siglum's browser
+/// TeX Live subset (each one fails with "Metric (TFM) file not found" or a
+/// missing Type 1 font). They are dropped and Latin Modern is loaded instead so
+/// the document still compiles. Font packages that do work in the bundle
+/// (lmodern, lmodern variants, TeX Gyre `tg*`, libertine/libertinus,
+/// ebgaramond, kpfonts, stix2, mlmodern, courier, fontawesome5, pifont) are
+/// intentionally not listed here.
+const _unsupportedFontPackages = {
+  'mathptmx',
+  'mathptm',
+  'mathpazo',
+  'mathpple',
+  'mathdesign',
+  'times',
+  'helvet',
+  'newtx',
+  'newtxtext',
+  'newtxmath',
+  'newpx',
+  'newpxtext',
+  'newpxmath',
+  'txfonts',
+  'pxfonts',
+  'XCharter',
+  'xcharter',
+  'charter',
+  'fourier',
+  'fouriernc',
+  'utopia',
+  'bookman',
+  'newcent',
+  'cmbright',
+  'arev',
+  'kerkis',
+  'anttor',
+  'antt',
+  'sourcesanspro',
+  'roboto',
+  'noto',
+  'opensans',
+  'fira',
+  'lato',
+  'raleway',
+  'cochineal',
+  'crimson',
+  'gentium',
+  'gentiumbook',
 };
 
 /// Commands that configure fonts/languages through fontspec, polyglossia or xeCJK.
@@ -186,7 +239,7 @@ String _stripXelatexPackages(String source, List<String> removed) {
     final packages = match.group(2)!.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
     final kept = <String>[];
     for (final package in packages) {
-      if (_xelatexOnlyPackages.contains(package)) {
+      if (_xelatexOnlyPackages.contains(package) || _unsupportedFontPackages.contains(package)) {
         removed.add(package);
       } else {
         kept.add(package);
@@ -196,6 +249,21 @@ String _stripXelatexPackages(String source, List<String> removed) {
     if (kept.isEmpty) return '';
     return '\\usepackage$options{${kept.join(',')}}';
   });
+}
+
+bool _loadsPackage(String source, String name) {
+  final command = RegExp(r'\\(?:usepackage|RequirePackage)(?:\s*\[[^\]]*\])?\s*\{([^}]*)\}');
+  for (final match in command.allMatches(source)) {
+    final packages = match.group(1)!.split(',').map((p) => p.trim());
+    if (packages.contains(name)) return true;
+  }
+  return false;
+}
+
+String _injectBeforeDocument(String source, String block) {
+  final index = source.indexOf(r'\begin{document}');
+  if (index == -1) return source;
+  return source.replaceRange(index, index, '$block\n');
 }
 
 String _sanitizeBabelOptions(String source, List<String> removedOptions) {
@@ -319,6 +387,17 @@ LatexCompatResult makePdfLatexCompatible(String source) {
   }
   // Tidy up lines that only held a removed command, collapsing 3+ blank lines.
   var cleaned = buffer.toString().replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n{4,}'), '\n\n');
+  final removedUnsupportedFont = removedPackages.any(_unsupportedFontPackages.contains);
+  final classNeedsLatinModern = RegExp(r'\\documentclass(?:\[[^\]]*\])?\{elsarticle\}').hasMatch(cleaned);
+  final needsLatinModern =
+      removedUnsupportedFont ||
+      _loadsPackage(cleaned, 'fontenc') ||
+      _loadsPackage(cleaned, 'textcomp') ||
+      classNeedsLatinModern;
+  final injectedLatinModern = needsLatinModern && !_loadsPackage(cleaned, 'lmodern');
+  if (injectedLatinModern) {
+    cleaned = _injectBeforeDocument(cleaned, r'\usepackage{lmodern}');
+  }
   final patchedItemize = needsItemizeBulletFix(cleaned);
   if (patchedItemize) cleaned = _injectItemizeBulletFix(cleaned);
   return LatexCompatResult(
@@ -328,6 +407,7 @@ LatexCompatResult makePdfLatexCompatible(String source) {
     removedCommands: removedCommands.length,
     unicodeReplacements: replacements,
     patchedItemize: patchedItemize,
+    injectedLatinModern: injectedLatinModern,
   );
 }
 
@@ -336,6 +416,21 @@ LatexCompatResult makePdfLatexCompatible(String source) {
 bool isMissingTextCompanionFontFailure({required String error, required String log}) {
   final combined = '$error\n$log';
   return RegExp(r'(?:file|Font)\s+tcrm\d+').hasMatch(combined);
+}
+
+/// True when a pdfLaTeX failure is one the font/list compatibility shim can
+/// repair (missing Text Companion / EC / Type 1 fonts, or an unavailable font
+/// package). Used to decide whether an explicit pdfLaTeX compile should retry
+/// with `makePdfLatexCompatible`.
+bool needsPdfLatexCompatRetry({required String error, required String log}) {
+  if (isMissingTextCompanionFontFailure(error: error, log: log)) return true;
+  final combined = '$error\n$log';
+  return combined.contains('Metric (TFM) file not found') ||
+      combined.contains('cannot open Type 1 font file') ||
+      combined.contains('Font ecrm') ||
+      combined.contains('Font lmr') ||
+      RegExp(r'Font [A-Za-z0-9_-]+ at [0-9.]+ not found').hasMatch(combined) ||
+      combined.contains('not loadable: Metric (TFM) file not found');
 }
 
 /// True when a failed compile is the known browser XeLaTeX font-database failure.
