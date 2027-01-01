@@ -19,11 +19,13 @@ class ProjectFileFactory {
     }
   }
 
-  static Uint8List bytesOf(ProjectFile file) => file.isBinary ? base64Decode(file.content) : Uint8List.fromList(utf8.encode(file.content));
+  static Uint8List bytesOf(ProjectFile file) =>
+      file.isBinary ? base64Decode(file.content) : Uint8List.fromList(utf8.encode(file.content));
 }
 
 String? findMainFile(Map<String, ProjectFile> files) {
-  final texFiles = files.values.where((f) => !f.isBinary && f.path.isTexFile).toList();
+  final texFiles = files.values.where((f) => !f.isBinary && f.path.isTexFile).toList()
+    ..sort((left, right) => left.path.compareTo(right.path));
   if (texFiles.isEmpty) return null;
   final exact = texFiles.where((f) => f.path == 'main.tex').firstOrNull;
   if (exact != null) return exact.path;
@@ -63,7 +65,11 @@ ImportedProjectData importProjectZip({required String archiveName, required List
   for (final entry in archive) {
     if (!entry.isFile) continue;
     var name = entry.name.replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
-    if (name.isEmpty || name.startsWith('__MACOSX/') || name.endsWith('/.DS_Store') || name == '.DS_Store' || name.endsWith('Thumbs.db')) {
+    if (name.isEmpty ||
+        name.startsWith('__MACOSX/') ||
+        name.endsWith('/.DS_Store') ||
+        name == '.DS_Store' ||
+        name.endsWith('Thumbs.db')) {
       continue;
     }
     if (name.startsWith('./')) name = name.substring(2);
@@ -86,8 +92,10 @@ ImportedProjectData importProjectZip({required String archiveName, required List
     final size = entry.size;
     if (size > maxFileBytes) throw FormatException('$name is larger than 3 MB.');
     totalBytes += size;
-    if (totalBytes > maxProjectBytes) throw const FormatException('This project is larger than 4 MB. Split it before importing.');
-    if (files.length >= maxProjectFiles) throw const FormatException('This project has more than $maxProjectFiles files.');
+    if (totalBytes > maxProjectBytes)
+      throw const FormatException('This project is larger than 4 MB. Split it before importing.');
+    if (files.length >= maxProjectFiles)
+      throw const FormatException('This project has more than $maxProjectFiles files.');
     Uint8List content;
     try {
       content = entry.readBytes() ?? Uint8List(0);

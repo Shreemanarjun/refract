@@ -1,10 +1,12 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
+import 'package:signals_core/signals_core.dart';
 
 import '../domain/ai_providers.dart';
 import '../domain/models.dart';
 import '../services/browser_service.dart';
 import '../state/app_controller.dart';
+import '../state/signal_state.dart';
 import 'icon.dart';
 import 'modal_shell.dart';
 
@@ -17,41 +19,49 @@ class SettingsModal extends StatefulComponent {
   State<SettingsModal> createState() => _SettingsModalState();
 }
 
-class _SettingsModalState extends State<SettingsModal> {
-  late String _author;
-  late String _theme;
-  late String _providerId;
-  late String _aiBaseUrl;
-  late String _aiModel;
-  late String _aiApiKey;
-  late String _engine;
-  String? _error;
+class _SettingsModalState extends SignalState<SettingsModal> {
+  final _author = signal('Researcher');
+  final _theme = signal('light');
+  final _providerId = signal(AppSettings.defaultAiProvider);
+  final _aiBaseUrl = signal(AppSettings.defaultAiBaseUrl);
+  final _aiModel = signal(AppSettings.defaultAiModel);
+  final _aiApiKey = signal('');
+  final _engine = signal('auto');
+  final _error = signal<String?>(null);
+
+  AppController get _controller => component.controller;
+
+  AiProviderPreset get _preset => aiProviderById(_providerId.value);
 
   @override
-  void initState() {
-    super.initState();
-    final settings = component.controller.settings;
-    _author = settings.authorName;
-    _theme = settings.theme;
-    _providerId = settings.aiProvider;
-    _aiBaseUrl = settings.aiBaseUrl;
-    _aiModel = settings.aiModel;
-    _aiApiKey = settings.aiApiKey;
-    _engine = settings.compileEngine;
+  void initSignalState() {
+    final settings = _controller.settings.value;
+    _author.value = settings.authorName;
+    _theme.value = settings.theme;
+    _providerId.value = settings.aiProvider;
+    _aiBaseUrl.value = settings.aiBaseUrl;
+    _aiModel.value = settings.aiModel;
+    _aiApiKey.value = settings.aiApiKey;
+    _engine.value = settings.compileEngine;
   }
 
-  AiProviderPreset get _preset => aiProviderById(_providerId);
+  @override
+  void trackSignals() {
+    _theme.value;
+    _providerId.value;
+    _engine.value;
+    _aiApiKey.value;
+    _error.value;
+  }
 
   void _selectProvider(String id) {
-    if (id == _providerId) return;
+    if (id == _providerId.value) return;
     final preset = aiProviderById(id);
-    setState(() {
-      _providerId = id;
-      _aiBaseUrl = preset.baseUrl;
-      _aiModel = preset.defaultModel;
-      _aiApiKey = '';
-      _error = null;
-    });
+    _providerId.value = id;
+    _aiBaseUrl.value = preset.baseUrl;
+    _aiModel.value = preset.defaultModel;
+    _aiApiKey.value = '';
+    _error.value = null;
     Future.microtask(() {
       setInputValue('settings-ai-url', preset.baseUrl);
       setInputValue('settings-ai-model', preset.defaultModel);
@@ -61,46 +71,55 @@ class _SettingsModalState extends State<SettingsModal> {
 
   void _save() {
     final preset = _preset;
-    final author = _author.trim().isEmpty ? 'Researcher' : _author.trim();
-    final baseUrl = preset.baseUrlEditable ? (_aiBaseUrl.trim().isEmpty ? preset.baseUrl : _aiBaseUrl.trim()) : preset.baseUrl;
-    final model = _aiModel.trim().isEmpty ? preset.defaultModel : _aiModel.trim();
-    final key = _aiApiKey.trim();
+    final author = _author.value.trim().isEmpty ? 'Researcher' : _author.value.trim();
+    final baseUrl = preset.baseUrlEditable
+        ? (_aiBaseUrl.value.trim().isEmpty ? preset.baseUrl : _aiBaseUrl.value.trim())
+        : preset.baseUrl;
+    final model = _aiModel.value.trim().isEmpty ? preset.defaultModel : _aiModel.value.trim();
+    final key = _aiApiKey.value.trim();
     final uri = Uri.tryParse(baseUrl);
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
-      setState(() => _error = 'Enter a valid http(s) base URL, such as https://api.openai.com/v1.');
+      _error.value = 'Enter a valid http(s) base URL, such as https://api.openai.com/v1.';
       return;
     }
-    component.controller.updateSettings(
+    _controller.updateSettings(
       AppSettings(
-        theme: _theme,
+        theme: _theme.value,
         authorName: author,
         aiProvider: preset.id,
         aiBaseUrl: baseUrl,
         aiModel: model,
         aiApiKey: key,
-        compileEngine: _engine,
+        compileEngine: _engine.value,
       ),
     );
-    component.controller.closeSettings();
-    component.controller.showToast('Settings saved');
+    _controller.closeSettings();
+    _controller.showToast('Settings saved');
   }
 
   @override
   Component build(BuildContext context) {
     final preset = _preset;
-    final configured = _aiApiKey.trim().isNotEmpty;
+    final configured = _aiApiKey.value.trim().isNotEmpty;
+    final theme = _theme.value;
+    final engine = _engine.value;
+    final error = _error.value;
     return ModalShell(
       title: 'Settings',
       subtitle: 'Saved in this browser. Your key is only sent to the AI provider you choose.',
-      onClose: component.controller.closeSettings,
+      onClose: _controller.closeSettings,
       size: 'md',
       testId: 'settings-modal',
       children: [
-        if (_error != null)
-          div([
-            const Icon('alert', size: 16),
-            Component.text(_error!),
-          ], classes: 'inline-error', attributes: {'role': 'alert', 'data-testid': 'settings-error'}),
+        if (error != null)
+          div(
+            [
+              const Icon('alert', size: 16),
+              Component.text(error),
+            ],
+            classes: 'inline-error',
+            attributes: {'role': 'alert', 'data-testid': 'settings-error'},
+          ),
         section([
           h3([Component.text('Profile & appearance')], classes: 'settings-heading'),
           div([
@@ -111,12 +130,12 @@ class _SettingsModalState extends State<SettingsModal> {
                 type: InputType.text,
                 id: 'settings-author',
                 attributes: {
-                  'value': _author,
+                  'value': _author.value,
                   'placeholder': 'Researcher',
                   'data-testid': 'settings-author',
                   'autocomplete': 'off',
                 },
-                onInput: (value) => _author = value,
+                onInput: (value) => _author.value = value,
               ),
               span([Component.text('Used on review comments and presence avatars.')], classes: 'field-hint'),
             ], classes: 'field'),
@@ -125,36 +144,46 @@ class _SettingsModalState extends State<SettingsModal> {
               div([
                 button(
                   [const Icon('sun', size: 15), Component.text('Light')],
-                  classes: 'segment ${_theme == 'light' ? 'active' : ''}',
+                  classes: 'segment ${theme == 'light' ? 'active' : ''}',
                   attributes: {
                     'type': 'button',
                     'data-testid': 'settings-theme-light',
-                    'aria-pressed': '${_theme == 'light'}',
+                    'aria-pressed': '${theme == 'light'}',
                   },
-                  onClick: () => setState(() => _theme = 'light'),
+                  onClick: () => _theme.value = 'light',
                 ),
                 button(
                   [const Icon('moon', size: 15), Component.text('Dark')],
-                  classes: 'segment ${_theme == 'dark' ? 'active' : ''}',
+                  classes: 'segment ${theme == 'dark' ? 'active' : ''}',
                   attributes: {
                     'type': 'button',
                     'data-testid': 'settings-theme-dark',
-                    'aria-pressed': '${_theme == 'dark'}',
+                    'aria-pressed': '${theme == 'dark'}',
                   },
-                  onClick: () => setState(() => _theme = 'dark'),
+                  onClick: () => _theme.value = 'dark',
                 ),
               ], classes: 'segmented'),
             ], classes: 'field'),
           ], classes: 'form-grid two'),
           label([
             span([Component.text('LaTeX engine')], classes: 'field-label'),
-            select([
-              option([Component.text('Auto-detect (pdfLaTeX, or XeLaTeX for fontspec)')], value: 'auto', selected: _engine == 'auto'),
-              option([Component.text('pdfLaTeX')], value: 'pdflatex', selected: _engine == 'pdflatex'),
-              option([Component.text('XeLaTeX')], value: 'xelatex', selected: _engine == 'xelatex'),
-            ], classes: 'input select-input', id: 'settings-engine', attributes: {'data-testid': 'settings-engine'}, onChange: (values) {
-              if (values.isNotEmpty) _engine = values.first;
-            }),
+            select(
+              [
+                option(
+                  [Component.text('Auto-detect (pdfLaTeX, or XeLaTeX for fontspec)')],
+                  value: 'auto',
+                  selected: engine == 'auto',
+                ),
+                option([Component.text('pdfLaTeX')], value: 'pdflatex', selected: engine == 'pdflatex'),
+                option([Component.text('XeLaTeX')], value: 'xelatex', selected: engine == 'xelatex'),
+              ],
+              classes: 'input select-input',
+              id: 'settings-engine',
+              attributes: {'data-testid': 'settings-engine'},
+              onChange: (values) {
+                if (values.isNotEmpty) _engine.value = values.first;
+              },
+            ),
             span([
               Component.text('Auto works for almost every paper and picks XeLaTeX when custom fonts are requested.'),
             ], classes: 'field-hint'),
@@ -163,19 +192,31 @@ class _SettingsModalState extends State<SettingsModal> {
         section([
           div([
             h3([Component.text('AI assistant')], classes: 'settings-heading'),
-            span([
-              Component.text(configured ? '${preset.label} configured' : 'Offline assistant only'),
-            ], classes: 'badge ${configured ? 'badge-violet' : 'badge-neutral'}', attributes: {'data-testid': 'settings-ai-status'}),
+            span(
+              [
+                Component.text(configured ? '${preset.label} configured' : 'Offline assistant only'),
+              ],
+              classes: 'badge ${configured ? 'badge-violet' : 'badge-neutral'}',
+              attributes: {'data-testid': 'settings-ai-status'},
+            ),
           ], classes: 'settings-heading-row'),
           p([
             Component.text(
               'Bring a key from OpenCode Go, ChatGPT (OpenAI API), or Claude (Anthropic API). Without a key, the built-in assistant still proofreads, outlines, reports stats, and fixes common compile errors locally. With a key, free-form requests use your model with the full project in context.',
             ),
           ], classes: 'settings-copy'),
-          div([
-            for (final provider in aiProviders) _providerCard(provider),
-          ], classes: 'provider-grid', attributes: {'role': 'radiogroup', 'aria-label': 'AI provider'}),
-          p([Component.text(preset.description)], classes: 'settings-copy provider-description', attributes: {'data-testid': 'settings-provider-description'}),
+          div(
+            [
+              for (final provider in aiProviders) _providerCard(provider),
+            ],
+            classes: 'provider-grid',
+            attributes: {'role': 'radiogroup', 'aria-label': 'AI provider'},
+          ),
+          p(
+            [Component.text(preset.description)],
+            classes: 'settings-copy provider-description',
+            attributes: {'data-testid': 'settings-provider-description'},
+          ),
           div([
             label([
               span([Component.text('API base URL')], classes: 'field-label'),
@@ -184,14 +225,14 @@ class _SettingsModalState extends State<SettingsModal> {
                 type: InputType.text,
                 id: 'settings-ai-url',
                 attributes: {
-                  'value': _aiBaseUrl,
+                  'value': _aiBaseUrl.value,
                   'placeholder': preset.baseUrl,
                   'data-testid': 'settings-ai-url',
                   'autocomplete': 'off',
                   'spellcheck': 'false',
                   if (!preset.baseUrlEditable) 'readonly': 'readonly',
                 },
-                onInput: (value) => _aiBaseUrl = value,
+                onInput: (value) => _aiBaseUrl.value = value,
               ),
               span([
                 Component.text(
@@ -208,16 +249,18 @@ class _SettingsModalState extends State<SettingsModal> {
                 type: InputType.text,
                 id: 'settings-ai-model',
                 attributes: {
-                  'value': _aiModel,
+                  'value': _aiModel.value,
                   'placeholder': preset.defaultModel,
                   'list': 'ai-model-options',
                   'data-testid': 'settings-ai-model',
                   'autocomplete': 'off',
                   'spellcheck': 'false',
                 },
-                onInput: (value) => _aiModel = value,
+                onInput: (value) => _aiModel.value = value,
               ),
-              span([Component.text('Pick a suggestion or type any model ID your account can use.')], classes: 'field-hint'),
+              span([
+                Component.text('Pick a suggestion or type any model ID your account can use.'),
+              ], classes: 'field-hint'),
             ], classes: 'field'),
           ], classes: 'form-grid two'),
           Component.element(
@@ -237,21 +280,25 @@ class _SettingsModalState extends State<SettingsModal> {
               type: InputType.password,
               id: 'settings-ai-key',
               attributes: {
-                'value': _aiApiKey,
+                'value': _aiApiKey.value,
                 'placeholder': preset.keyHint,
                 'data-testid': 'settings-ai-key',
                 'autocomplete': 'off',
                 'spellcheck': 'false',
               },
-              onInput: (value) => _aiApiKey = value,
+              onInput: (value) => _aiApiKey.value = value,
             ),
-            span([
-              Component.text(
-                preset.id == 'opencode-go'
-                    ? '${preset.note} The key is stored only in this browser.'
-                    : 'Stored only in this browser and never included in exports or share links. Requests go directly from your browser to ${preset.label}; the optional base URL lets you use a CORS proxy or gateway.',
-              ),
-            ], classes: 'field-hint', attributes: {'data-testid': 'settings-key-hint'}),
+            span(
+              [
+                Component.text(
+                  preset.id == 'opencode-go'
+                      ? '${preset.note} The key is stored only in this browser.'
+                      : 'Stored only in this browser and never included in exports or share links. Requests go directly from your browser to ${preset.label}; the optional base URL lets you use a CORS proxy or gateway.',
+                ),
+              ],
+              classes: 'field-hint',
+              attributes: {'data-testid': 'settings-key-hint'},
+            ),
           ], classes: 'field'),
           div([
             const Icon('shield', size: 16),
@@ -265,7 +312,7 @@ class _SettingsModalState extends State<SettingsModal> {
             [Component.text('Cancel')],
             classes: 'btn btn-ghost',
             attributes: {'type': 'button', 'data-testid': 'settings-cancel'},
-            onClick: component.controller.closeSettings,
+            onClick: _controller.closeSettings,
           ),
           button(
             [const Icon('check', size: 15), Component.text('Save settings')],
@@ -279,7 +326,7 @@ class _SettingsModalState extends State<SettingsModal> {
   }
 
   Component _providerCard(AiProviderPreset provider) {
-    final active = provider.id == _providerId;
+    final active = provider.id == _providerId.value;
     final icon = switch (provider.id) {
       'opencode-go' => 'terminal',
       'claude' => 'message',
@@ -288,7 +335,7 @@ class _SettingsModalState extends State<SettingsModal> {
     return button(
       [
         span([const Icon('check', size: 13)], classes: 'provider-check'),
-        span([Icon(icon, size: 17)], classes: 'provider-icon provider-icon-${provider.id}'),
+        span([Icon(icon, size: 18)], classes: 'provider-icon provider-icon-${provider.id}'),
         div([
           span([Component.text(provider.label)], classes: 'provider-name'),
           span([Component.text(provider.tagline)], classes: 'provider-tagline'),

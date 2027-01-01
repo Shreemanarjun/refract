@@ -22,14 +22,49 @@ const snippetGroups = <SnippetGroup>[
   SnippetGroup('Structures', [
     SnippetItem('section', 'Section', 'Numbered section heading', '\\section{${snippetCursor}}\n'),
     SnippetItem('subsection', 'Subsection', 'Second-level heading', '\\subsection{${snippetCursor}}\n'),
-    SnippetItem('equation', 'Equation', 'Numbered display equation', '\\begin{equation}\n  ${snippetCursor}\n  \\label{eq:label}\n\\end{equation}\n'),
-    SnippetItem('align', 'Align', 'Aligned multi-line equations', '\\begin{align}\n  ${snippetCursor} &= \\\\\n\\end{align}\n'),
+    SnippetItem(
+      'equation',
+      'Equation',
+      'Numbered display equation',
+      '\\begin{equation}\n  ${snippetCursor}\n  \\label{eq:label}\n\\end{equation}\n',
+    ),
+    SnippetItem(
+      'align',
+      'Align',
+      'Aligned multi-line equations',
+      '\\begin{align}\n  ${snippetCursor} &= \\\\\n\\end{align}\n',
+    ),
     SnippetItem('itemize', 'List', 'Bulleted list', '\\begin{itemize}\n  \\item ${snippetCursor}\n\\end{itemize}\n'),
-    SnippetItem('enumerate', 'Numbered list', 'Enumerated list', '\\begin{enumerate}\n  \\item ${snippetCursor}\n\\end{enumerate}\n'),
-    SnippetItem('figure', 'Figure', 'Figure with caption and label', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{${snippetCursor}}\n  \\caption{A caption.}\n  \\label{fig:label}\n\\end{figure}\n'),
-    SnippetItem('table', 'Table', 'Booktabs table', '\\begin{table}[ht]\n  \\centering\n  \\caption{A caption.}\n  \\label{tab:label}\n  \\begin{tabular}{lrr}\n    \\toprule\n    Method & Score & Time \\\\\n    \\midrule\n    ${snippetCursor}Ours & 0.00 & 0.0 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}\n'),
-    SnippetItem('theorem', 'Theorem', 'Theorem and proof skeleton', '\\begin{theorem}\n  ${snippetCursor}\n\\end{theorem}\n\\begin{proof}\n  \n\\end{proof}\n'),
-    SnippetItem('abstract', 'Abstract', 'Abstract environment', '\\begin{abstract}\n  ${snippetCursor}\n\\end{abstract}\n'),
+    SnippetItem(
+      'enumerate',
+      'Numbered list',
+      'Enumerated list',
+      '\\begin{enumerate}\n  \\item ${snippetCursor}\n\\end{enumerate}\n',
+    ),
+    SnippetItem(
+      'figure',
+      'Figure',
+      'Figure with caption and label',
+      '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{${snippetCursor}}\n  \\caption{A caption.}\n  \\label{fig:label}\n\\end{figure}\n',
+    ),
+    SnippetItem(
+      'table',
+      'Table',
+      'Booktabs table',
+      '\\begin{table}[ht]\n  \\centering\n  \\caption{A caption.}\n  \\label{tab:label}\n  \\begin{tabular}{lrr}\n    \\toprule\n    Method & Score & Time \\\\\n    \\midrule\n    ${snippetCursor}Ours & 0.00 & 0.0 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}\n',
+    ),
+    SnippetItem(
+      'theorem',
+      'Theorem',
+      'Theorem and proof skeleton',
+      '\\begin{theorem}\n  ${snippetCursor}\n\\end{theorem}\n\\begin{proof}\n  \n\\end{proof}\n',
+    ),
+    SnippetItem(
+      'abstract',
+      'Abstract',
+      'Abstract environment',
+      '\\begin{abstract}\n  ${snippetCursor}\n\\end{abstract}\n',
+    ),
     SnippetItem('cite', 'Citation', 'Citation command', '\\cite{${snippetCursor}}'),
     SnippetItem('label', 'Label', 'Cross-reference label', '\\label{${snippetCursor}}'),
     SnippetItem('ref', 'Reference', 'Cross-reference', '\\ref{${snippetCursor}}'),
@@ -249,10 +284,7 @@ CompletionContext? completionContext(
     final typed = segment.substring(leading);
     final start = citeMatch.end - typed.length;
     final query = typed.trim();
-    final items = bibKeys
-        .where((key) => key.toLowerCase().startsWith(query.toLowerCase()))
-        .toList()
-      ..sort();
+    final items = bibKeys.where((key) => key.toLowerCase().startsWith(query.toLowerCase())).toList()..sort();
     if (items.isEmpty) return null;
     return CompletionContext(
       start: start,
@@ -261,7 +293,12 @@ CompletionContext? completionContext(
       kind: CompletionKind.citation,
       items: [
         for (final key in items.take(limit))
-          CompletionItem(label: key, insertText: key, detail: bibTitles[key] ?? 'Bibliography entry', kind: CompletionKind.citation),
+          CompletionItem(
+            label: key,
+            insertText: key,
+            detail: bibTitles[key] ?? 'Bibliography entry',
+            kind: CompletionKind.citation,
+          ),
       ],
     );
   }

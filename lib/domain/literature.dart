@@ -38,7 +38,8 @@ class Paper {
   }
 }
 
-String _cleanDoi(String raw) => raw.replaceFirst(RegExp(r'^https?://(dx\.)?doi\.org/', caseSensitive: false), '').trim();
+String _cleanDoi(String raw) =>
+    raw.replaceFirst(RegExp(r'^https?://(dx\.)?doi\.org/', caseSensitive: false), '').trim();
 
 List<Paper> parseOpenAlexWorks(Map<String, dynamic> json) {
   final results = json['results'];

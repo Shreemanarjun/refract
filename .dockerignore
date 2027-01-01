@@ -1,0 +1,13 @@
+.git
+.github
+.dart_tool
+build
+node_modules
+tool/compiler/node_modules
+netlify/state.json
+.netlify
+.env
+.env.*
+*.log
+.DS_Store
+docs/qa

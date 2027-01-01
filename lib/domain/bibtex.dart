@@ -42,7 +42,7 @@ class BibEntry {
 
 String plainBibText(String value) {
   var text = value;
-  text = text.replaceAll(RegExp(r'\\(?:textit|textbf|emph|mathrm|textrm|text)\s*\{([^{}]*)\}'), r'$1');
+  text = text.replaceAllMapped(RegExp(r'\\(?:textit|textbf|emph|mathrm|textrm|text)\s*\{([^{}]*)\}'), (match) => match.group(1) ?? '');
   text = text.replaceAll(r'\&', '&').replaceAll(r'\%', '%').replaceAll(r'\_', '_').replaceAll(r'\#', '#');
   text = text.replaceAll('{', '').replaceAll('}', '').replaceAll('~', ' ');
   return text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -55,13 +55,65 @@ String escapeBibValue(String value) {
 
 String asciiFold(String value) {
   const replacements = {
-    'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'ā': 'a', 'ă': 'a', 'ą': 'a',
-    'ç': 'c', 'ć': 'c', 'č': 'c', 'ď': 'd', 'đ': 'd',
-    'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', 'ē': 'e', 'ė': 'e', 'ę': 'e', 'ě': 'e',
-    'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ī': 'i', 'į': 'i',
-    'ñ': 'n', 'ń': 'n', 'ň': 'n', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ø': 'o', 'ō': 'o', 'ő': 'o',
-    'ř': 'r', 'ś': 's', 'š': 's', 'ß': 'ss', 'ť': 't', 'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ū': 'u', 'ů': 'u', 'ű': 'u',
-    'ý': 'y', 'ÿ': 'y', 'ź': 'z', 'ż': 'z', 'ž': 'z', 'æ': 'ae', 'œ': 'oe', 'ł': 'l',
+    'à': 'a',
+    'á': 'a',
+    'â': 'a',
+    'ã': 'a',
+    'ä': 'a',
+    'å': 'a',
+    'ā': 'a',
+    'ă': 'a',
+    'ą': 'a',
+    'ç': 'c',
+    'ć': 'c',
+    'č': 'c',
+    'ď': 'd',
+    'đ': 'd',
+    'è': 'e',
+    'é': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'ē': 'e',
+    'ė': 'e',
+    'ę': 'e',
+    'ě': 'e',
+    'ì': 'i',
+    'í': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'ī': 'i',
+    'į': 'i',
+    'ñ': 'n',
+    'ń': 'n',
+    'ň': 'n',
+    'ò': 'o',
+    'ó': 'o',
+    'ô': 'o',
+    'õ': 'o',
+    'ö': 'o',
+    'ø': 'o',
+    'ō': 'o',
+    'ő': 'o',
+    'ř': 'r',
+    'ś': 's',
+    'š': 's',
+    'ß': 'ss',
+    'ť': 't',
+    'ù': 'u',
+    'ú': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ū': 'u',
+    'ů': 'u',
+    'ű': 'u',
+    'ý': 'y',
+    'ÿ': 'y',
+    'ź': 'z',
+    'ż': 'z',
+    'ž': 'z',
+    'æ': 'ae',
+    'œ': 'oe',
+    'ł': 'l',
   };
   final lower = value.toLowerCase();
   final out = StringBuffer();
@@ -72,17 +124,46 @@ String asciiFold(String value) {
       out.write(mapped);
     } else if (RegExp(r'[a-z0-9]').hasMatch(ch)) {
       out.write(ch);
+    } else if (RegExp(r'[\s\-_/.,;:]+').hasMatch(ch)) {
+      out.write(' ');
     }
   }
   return out.toString();
 }
 
 const _stopWords = {
-  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'into', 'is', 'it', 'of', 'on', 'or', 'the',
-  'to', 'toward', 'towards', 'using', 'via', 'with',
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'by',
+  'for',
+  'from',
+  'in',
+  'into',
+  'is',
+  'it',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'toward',
+  'towards',
+  'using',
+  'via',
+  'with',
 };
 
-String generateCitationKey({required String author, required String year, required String title, Set<String> taken = const {}}) {
+String generateCitationKey({
+  required String author,
+  required String year,
+  required String title,
+  Set<String> taken = const {},
+}) {
   final firstAuthor = author.split(RegExp(r'\s+and\s+', caseSensitive: false)).first.trim();
   String family;
   if (firstAuthor.contains(',')) {
@@ -116,7 +197,19 @@ String generateCitationKey({required String author, required String year, requir
 
 String formatBibEntry(BibEntry entry) {
   final buffer = StringBuffer('@${entry.type}{${entry.key},\n');
-  const preferredOrder = ['author', 'title', 'journal', 'booktitle', 'year', 'volume', 'number', 'pages', 'publisher', 'doi', 'url'];
+  const preferredOrder = [
+    'author',
+    'title',
+    'journal',
+    'booktitle',
+    'year',
+    'volume',
+    'number',
+    'pages',
+    'publisher',
+    'doi',
+    'url',
+  ];
   final keys = <String>[];
   for (final key in preferredOrder) {
     if (entry.fields.containsKey(key)) keys.add(key);
@@ -250,6 +343,7 @@ BibEntry? _parseEntryBody(String type, String body) {
     }
     if (i < body.length && body[i] == ',') i += 1;
   }
+  if (fields.isEmpty) return null;
   return BibEntry(key: key, type: type, fields: fields);
 }
 
@@ -270,35 +364,7 @@ int _findBracedValue(String body, int openIndex) {
   return -1;
 }
 
-String _cleanFieldValue(String value) {
-  var result = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-  while (result.length >= 2 && result.startsWith('{') && result.endsWith('}')) {
-    final inner = result.substring(1, result.length - 1);
-    if (_isWrappedBySingleBraces(inner)) {
-      result = inner.trim();
-    } else {
-      break;
-    }
-  }
-  return result;
-}
-
-bool _isWrappedBySingleBraces(String inner) {
-  var depth = 0;
-  for (var i = 0; i < inner.length; i++) {
-    final ch = inner[i];
-    if (ch == '\\') {
-      i += 1;
-      continue;
-    }
-    if (ch == '{') depth += 1;
-    if (ch == '}') {
-      depth -= 1;
-      if (depth < 0) return false;
-    }
-  }
-  return depth == 0;
-}
+String _cleanFieldValue(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 List<BibEntry> projectBibEntries(Project project) {
   final entries = <BibEntry>[];

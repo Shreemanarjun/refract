@@ -62,10 +62,13 @@ LocalAssistantResult localAssistantReply({
 }) {
   final normalized = prompt.trim().toLowerCase();
   final error = (compileError ?? '').trim();
-  final wantsFix = normalized.startsWith('/fix') ||
+  final wantsFix =
+      normalized.startsWith('/fix') ||
       normalized.contains('compile error') ||
-      normalized.contains('fix') && (normalized.contains('error') || normalized.contains('latex') || normalized.contains('compile')) ||
-      (error.isNotEmpty && (normalized.contains('error') || normalized.contains('compile') || normalized.contains('fix')));
+      normalized.contains('fix') &&
+          (normalized.contains('error') || normalized.contains('latex') || normalized.contains('compile')) ||
+      (error.isNotEmpty &&
+          (normalized.contains('error') || normalized.contains('compile') || normalized.contains('fix')));
   if (wantsFix) {
     return _fixCompile(project, activeFile, compileError: error, compileLog: compileLog ?? '');
   }
@@ -74,13 +77,20 @@ LocalAssistantResult localAssistantReply({
       normalized.contains('polish') ||
       normalized.contains('grammar') ||
       normalized.contains('typo') ||
-      normalized.contains('revise') && (normalized.contains('writing') || normalized.contains('paper') || normalized.contains('abstract'))) {
+      normalized.contains('revise') &&
+          (normalized.contains('writing') || normalized.contains('paper') || normalized.contains('abstract'))) {
     return _proofread(project, activeFile);
   }
-  if (normalized.contains('outline') || normalized.contains('structure') || normalized.contains('headings') || normalized.contains('sections')) {
+  if (normalized.contains('outline') ||
+      normalized.contains('structure') ||
+      normalized.contains('headings') ||
+      normalized.contains('sections')) {
     return _outline(project, activeFile);
   }
-  if (normalized.contains('word count') || normalized.contains('stats') || normalized.contains('statistics') || normalized.contains('how long')) {
+  if (normalized.contains('word count') ||
+      normalized.contains('stats') ||
+      normalized.contains('statistics') ||
+      normalized.contains('how long')) {
     return _stats(project, activeFile);
   }
   if (normalized.contains('paper') ||
@@ -105,7 +115,7 @@ LocalAssistantResult _stats(Project project, String activeFile) {
   return LocalAssistantResult(
     '${project.name}\n'
     '• $words words · ${readingTime(words)}\n'
-    '• ${project.files.length} files · ${project.texFiles.length} LaTeX sources\n'
+    '• ${project.files.length} files · ${project.texFiles.length} LaTeX source${project.texFiles.length == 1 ? '' : 's'}\n'
     '• $sections sections · $bib bibliography entries\n'
     '• $comments open comments\n'
     '• Main file: ${project.mainFile}',
@@ -187,16 +197,56 @@ final _styleRules = <_StyleRule>[
     (m) => m.group(1)!,
     'Remove a repeated word',
   ),
-  _StyleRule(RegExp(r'\bin order to\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'to'), 'Tighten "in order to" to "to"'),
-  _StyleRule(RegExp(r'\bdue to the fact that\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'because'), 'Tighten "due to the fact that" to "because"'),
-  _StyleRule(RegExp(r'\bat this point in time\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'now'), 'Tighten "at this point in time" to "now"'),
-  _StyleRule(RegExp(r'\bin the event that\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'if'), 'Tighten "in the event that" to "if"'),
-  _StyleRule(RegExp(r'\ba large number of\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'many'), 'Tighten "a large number of" to "many"'),
-  _StyleRule(RegExp(r'\butilize\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'use'), 'Prefer "use" over "utilize"'),
-  _StyleRule(RegExp(r'\butilizes\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'uses'), 'Prefer "uses" over "utilizes"'),
-  _StyleRule(RegExp(r'\butilized\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'used'), 'Prefer "used" over "utilized"'),
-  _StyleRule(RegExp(r'\butilizing\b', caseSensitive: false), (m) => _matchCase(m.group(0)!, 'using'), 'Prefer "using" over "utilizing"'),
-  _StyleRule(RegExp(r' (?=\\(?:cite|citep|citet|autocite|parencite)\{)'), (m) => '~', 'Use a non-breaking space before citations'),
+  _StyleRule(
+    RegExp(r'\bin order to\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'to'),
+    'Tighten "in order to" to "to"',
+  ),
+  _StyleRule(
+    RegExp(r'\bdue to the fact that\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'because'),
+    'Tighten "due to the fact that" to "because"',
+  ),
+  _StyleRule(
+    RegExp(r'\bat this point in time\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'now'),
+    'Tighten "at this point in time" to "now"',
+  ),
+  _StyleRule(
+    RegExp(r'\bin the event that\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'if'),
+    'Tighten "in the event that" to "if"',
+  ),
+  _StyleRule(
+    RegExp(r'\ba large number of\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'many'),
+    'Tighten "a large number of" to "many"',
+  ),
+  _StyleRule(
+    RegExp(r'\butilize\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'use'),
+    'Prefer "use" over "utilize"',
+  ),
+  _StyleRule(
+    RegExp(r'\butilizes\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'uses'),
+    'Prefer "uses" over "utilizes"',
+  ),
+  _StyleRule(
+    RegExp(r'\butilized\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'used'),
+    'Prefer "used" over "utilized"',
+  ),
+  _StyleRule(
+    RegExp(r'\butilizing\b', caseSensitive: false),
+    (m) => _matchCase(m.group(0)!, 'using'),
+    'Prefer "using" over "utilizing"',
+  ),
+  _StyleRule(
+    RegExp(r' (?=\\(?:cite|citep|citet|autocite|parencite)\{)'),
+    (m) => '~',
+    'Use a non-breaking space before citations',
+  ),
   _StyleRule(RegExp(r'\.\.\.'), (m) => r'\ldots{}', 'Use \\ldots{} instead of three dots'),
 ];
 
@@ -276,7 +326,12 @@ int _countOccurrences(String source, String pattern) {
   return regExp.allMatches(source).length;
 }
 
-LocalAssistantResult _fixCompile(Project project, String activeFile, {required String compileError, required String compileLog}) {
+LocalAssistantResult _fixCompile(
+  Project project,
+  String activeFile, {
+  required String compileError,
+  required String compileLog,
+}) {
   if (compileError.isEmpty) {
     return const LocalAssistantResult(
       'There is no compile error to fix yet. Compile the project first (Ctrl/⌘ + Enter). If it fails, I can suggest a fix for the error.',
@@ -298,7 +353,9 @@ LocalAssistantResult _fixCompile(Project project, String activeFile, {required S
     trigger = 'the $undefinedEnv environment';
     notes.add('The $undefinedEnv environment needs the $packageToAdd package.');
   } else {
-    final undefinedSequence = combined.contains('Undefined control sequence') || combined.toLowerCase().contains('undefined control sequence');
+    final undefinedSequence =
+        combined.contains('Undefined control sequence') ||
+        combined.toLowerCase().contains('undefined control sequence');
     String? command;
     final logMatch = RegExp(r'l\.\d+\s+(\\[A-Za-z@]+)').firstMatch(compileLog);
     if (logMatch != null) command = logMatch.group(1)!.substring(1);
@@ -334,7 +391,10 @@ LocalAssistantResult _fixCompile(Project project, String activeFile, {required S
   if (target != null && packageToAdd != null) {
     final loaded = _loadedPackages(target.content);
     if (!loaded.contains(packageToAdd)) {
-      final docClass = RegExp(r'^\\documentclass(?:\[[^\]]*\])?\{[^}]+\}[^\n]*$', multiLine: true).firstMatch(target.content);
+      final docClass = RegExp(
+        r'^\\documentclass(?:\[[^\]]*\])?\{[^}]+\}[^\n]*$',
+        multiLine: true,
+      ).firstMatch(target.content);
       if (docClass != null) {
         final line = docClass.group(0)!;
         proposals.add(
@@ -371,7 +431,9 @@ LocalAssistantResult _fixCompile(Project project, String activeFile, {required S
 
   final missingFile = RegExp(r"File [`']([^'`\s]+)['`] not found").firstMatch(combined)?.group(1);
   if (missingFile != null && !missingFile.endsWith('.sty')) {
-    notes.add('The build cannot find "$missingFile". Upload it to the project at the exact path your LaTeX references, or correct the path.');
+    notes.add(
+      'The build cannot find "$missingFile". Upload it to the project at the exact path your LaTeX references, or correct the path.',
+    );
   }
 
   if (proposals.isNotEmpty) {

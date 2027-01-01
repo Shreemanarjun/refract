@@ -123,12 +123,20 @@ ProposalResult applyProposal(Project project, String proposalId) {
 
   if (proposal.search.isEmpty) {
     if (existing == null) {
-      if (files.length >= maxProjectFiles) return ProposalResult(project, error: 'This project already has the maximum number of files.');
-      if (proposal.replace.length > maxFileBytes) return ProposalResult(project, error: 'The suggested file is too large.');
+      if (files.length >= maxProjectFiles)
+        return ProposalResult(project, error: 'This project already has the maximum number of files.');
+      if (proposal.replace.length > maxFileBytes)
+        return ProposalResult(project, error: 'The suggested file is too large.');
       files[proposal.path] = ProjectFile(path: proposal.path, content: proposal.replace);
-      next = proposal.copyWith(status: ProposalStatus.applied, undoBefore: null, undoAfter: proposal.replace, clearUndo: false);
+      next = proposal.copyWith(
+        status: ProposalStatus.applied,
+        undoBefore: null,
+        undoAfter: proposal.replace,
+        clearUndo: false,
+      );
     } else {
-      if (existing.isBinary) return ProposalResult(project, error: 'Cannot append text to the binary file ${proposal.path}.');
+      if (existing.isBinary)
+        return ProposalResult(project, error: 'Cannot append text to the binary file ${proposal.path}.');
       final separator = existing.content.isEmpty ? '' : (existing.content.endsWith('\n') ? '\n' : '\n\n');
       final updatedContent = existing.content + separator + proposal.replace;
       files[proposal.path] = existing.copyWith(content: updatedContent);
@@ -136,13 +144,17 @@ ProposalResult applyProposal(Project project, String proposalId) {
     }
   } else {
     if (existing == null) return ProposalResult(project, error: '${proposal.path} does not exist in this project.');
-    if (existing.isBinary) return ProposalResult(project, error: 'Cannot apply a text edit to the binary file ${proposal.path}.');
+    if (existing.isBinary)
+      return ProposalResult(project, error: 'Cannot apply a text edit to the binary file ${proposal.path}.');
     final matches = RegExp(RegExp.escape(proposal.search)).allMatches(existing.content).length;
     if (matches == 0) {
       return ProposalResult(project, error: 'The text this edit wanted to change is no longer in ${proposal.path}.');
     }
     if (matches > 1) {
-      return ProposalResult(project, error: 'This edit matches $matches places in ${proposal.path}. Ask the assistant for a more specific change.');
+      return ProposalResult(
+        project,
+        error: 'This edit matches $matches places in ${proposal.path}. Ask the assistant for a more specific change.',
+      );
     }
     final updatedContent = existing.content.replaceFirst(proposal.search, proposal.replace);
     files[proposal.path] = existing.copyWith(content: updatedContent);
@@ -163,7 +175,10 @@ ProposalResult undoProposal(Project project, String proposalId) {
   final files = Map<String, ProjectFile>.from(project.files);
   final current = files[proposal.path];
   if (current == null || current.content != proposal.undoAfter) {
-    return ProposalResult(project, error: '${proposal.path} changed after this edit was applied, so it cannot be undone automatically.');
+    return ProposalResult(
+      project,
+      error: '${proposal.path} changed after this edit was applied, so it cannot be undone automatically.',
+    );
   }
   if (proposal.undoBefore == null) {
     if (proposal.path == project.mainFile) {

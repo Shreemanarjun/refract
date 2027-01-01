@@ -7,12 +7,21 @@ final _mathDelimiters = RegExp(r'\$\$?|\\[\[\]()]');
 final _word = RegExp(r"[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*");
 
 int countLatexWords(String source) {
-  final cleaned = source
+  var body = source;
+  final begin = body.indexOf(r'\begin{document}');
+  if (begin != -1) body = body.substring(begin + r'\begin{document}'.length);
+  final end = body.indexOf(r'\end{document}');
+  if (end != -1) body = body.substring(0, end);
+  final withoutRefs = RegExp(
+    r'\\(?:cite[a-zA-Z]*|ref|eqref|autoref|pageref|label|includegraphics|bibliography|bibliographystyle)\*?(?:\[[^\]]*\])*\{[^}]*\}',
+  );
+  final cleaned = body
       .split('\n')
       .where((line) => !line.trimLeft().startsWith('%'))
       .map((line) => line.replaceAll(_commentLine, ''))
       .join('\n')
       .replaceAll(_environment, ' ')
+      .replaceAll(withoutRefs, ' ')
       .replaceAll(_command, ' ')
       .replaceAll(_mathDelimiters, ' ')
       .replaceAll(RegExp(r'[{}&_^~]'), ' ');
@@ -103,9 +112,6 @@ String initialsFor(String name) {
 }
 
 String slugify(String value) {
-  final slug = value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-      .replaceAll(RegExp(r'^-+|-+$'), '');
+  final slug = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
   return slug.isEmpty ? 'project' : slug;
 }

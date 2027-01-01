@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
+import 'package:signals_core/signals_core.dart';
 import 'package:web/web.dart' as web;
 
 import '../components/brand.dart';
@@ -14,6 +15,7 @@ import '../domain/templates.dart';
 import '../domain/text_stats.dart';
 import '../services/browser_service.dart';
 import '../state/app_controller.dart';
+import '../state/signal_state.dart';
 
 class ProjectsPage extends StatefulComponent {
   const ProjectsPage({super.key, required this.controller});
@@ -24,15 +26,24 @@ class ProjectsPage extends StatefulComponent {
   State<ProjectsPage> createState() => _ProjectsPageState();
 }
 
-class _ProjectsPageState extends State<ProjectsPage> {
-  String _query = '';
-  Project? _deleteTarget;
-  bool _importing = false;
+class _ProjectsPageState extends SignalState<ProjectsPage> {
+  final _query = signal('');
+  final _deleteTarget = signal<Project?>(null);
+  final _importing = signal(false);
+
+  @override
+  void trackSignals() {
+    _controller.projects.value;
+    _controller.settings.value;
+    _query.value;
+    _deleteTarget.value;
+    _importing.value;
+  }
 
   AppController get _controller => component.controller;
 
   String _uniqueName(String base) {
-    final taken = _controller.projects.map((p) => p.name.toLowerCase()).toSet();
+    final taken = _controller.projects.value.map((p) => p.name.toLowerCase()).toSet();
     if (!taken.contains(base.toLowerCase())) return base;
     for (var i = 2; i < 1000; i++) {
       final candidate = '$base $i';
@@ -85,12 +96,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final files = input?.files;
     if (input == null || files == null || files.length == 0) return;
     final file = files.item(0)!;
-    setState(() => _importing = true);
+    _importing.value = true;
     try {
       final bytes = await readBrowserFile(file);
       final data = importProjectZip(archiveName: file.name, bytes: bytes);
       final project = projectFromImport(data);
-      if (_controller.projects.any((p) => p.id == project.id)) return;
+      if (_controller.projects.value.any((p) => p.id == project.id)) return;
       _controller.addProject(project);
       _controller.showToast('Imported "${project.name}"');
       _controller.openProject(project.id);
@@ -100,7 +111,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       _controller.showToast('Could not read that zip file.', kind: 'error');
     } finally {
       input.value = '';
-      if (mounted) setState(() => _importing = false);
+      if (mounted) _importing.value = false;
     }
   }
 
@@ -109,8 +120,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   List<Project> get _filteredProjects {
-    final query = _query.trim().toLowerCase();
-    final sorted = List<Project>.from(_controller.projects)..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final query = _query.value.trim().toLowerCase();
+    final sorted = List<Project>.from(_controller.projects.value)..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     if (query.isEmpty) return sorted;
     return sorted.where((project) {
       if (project.name.toLowerCase().contains(query)) return true;
@@ -125,9 +136,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
   @override
   Component build(BuildContext context) {
     final controller = _controller;
-    final settings = controller.settings;
+    final settings = controller.settings.value;
     final filtered = _filteredProjects;
-    final totalWords = controller.projects.fold<int>(0, (sum, p) => sum + countProjectWords(p));
+    final totalWords = controller.projects.value.fold<int>(0, (sum, p) => sum + countProjectWords(p));
     return div([
       header([
         div([
@@ -179,7 +190,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
           ], classes: 'hero-copy'),
           div([
             button(
-              [const Icon('upload', size: 16), Component.text(_importing ? 'Importing…' : 'Import .zip')],
+              [const Icon('upload', size: 16), Component.text(_importing.value ? 'Importing…' : 'Import .zip')],
               classes: 'btn btn-outline',
               attributes: {'type': 'button', 'data-testid': 'import-zip-button'},
               onClick: () {
@@ -197,8 +208,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
         div([
           _statPill(
             'projects',
-            '${controller.projects.length}',
-            controller.projects.length == 1 ? 'project' : 'projects',
+            '${controller.projects.value.length}',
+            controller.projects.value.length == 1 ? 'project' : 'projects',
           ),
           _statPill('file', '$totalWords', 'words drafted'),
           _statPill('shield', 'On device', 'stored locally'),
@@ -214,9 +225,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
               h2([Component.text('Projects')], classes: 'section-title'),
               p([
                 Component.text(
-                  controller.projects.isEmpty
+                  controller.projects.value.isEmpty
                       ? 'Create a project to get started.'
-                      : '${controller.projects.length} saved in this browser',
+                      : '${controller.projects.value.length} saved in this browser',
                 ),
               ], classes: 'section-sub'),
             ]),
@@ -232,21 +243,23 @@ class _ProjectsPageState extends State<ProjectsPage> {
                   'data-testid': 'project-search',
                   'autocomplete': 'off',
                 },
-                onInput: (value) => setState(() => _query = value),
+                onInput: (value) {
+                  _query.value = value;
+                },
               ),
-              if (_query.isNotEmpty)
+              if (_query.value.isNotEmpty)
                 button(
                   [const Icon('close', size: 14)],
                   classes: 'icon-btn icon-btn-sm',
                   attributes: {'type': 'button', 'aria-label': 'Clear search', 'data-testid': 'project-search-clear'},
                   onClick: () {
-                    setState(() => _query = '');
+                    _query.value = '';
                     setInputValue('project-search-input', '');
                   },
                 ),
             ], classes: 'project-search'),
           ], classes: 'section-head'),
-          if (controller.projects.isEmpty)
+          if (controller.projects.value.isEmpty)
             div([
               const Icon('book', size: 30),
               h3([Component.text('No projects yet')]),
@@ -261,14 +274,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
           else if (filtered.isEmpty)
             div([
               const Icon('search', size: 28),
-              h3([Component.text('No projects match "$_query"')]),
+              h3([Component.text('No projects match "${_query.value}"')]),
               p([Component.text('Try a project name, a file name, or a phrase from your source.')]),
               button(
                 [Component.text('Clear search')],
                 classes: 'btn btn-outline',
                 attributes: {'type': 'button'},
                 onClick: () {
-                  setState(() => _query = '');
+                  _query.value = '';
                   setInputValue('project-search-input', '');
                 },
               ),
@@ -322,7 +335,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
           },
         },
       ),
-      if (_deleteTarget != null) _deleteModal(_deleteTarget!),
+      if (_deleteTarget.value != null) _deleteModal(_deleteTarget.value!),
     ], classes: 'projects-page');
   }
 
@@ -346,12 +359,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
             div([
               div([
                 Icon(
-                  template?.icon ??
-                      (project.templateId == 'imported'
-                          ? 'upload'
-                          : project.templateId == 'shared'
-                          ? 'users'
-                          : 'file'),
+                  project.templateId == 'sample'
+                      ? 'sparkles'
+                      : template?.icon ??
+                            (project.templateId == 'imported'
+                                ? 'upload'
+                                : project.templateId == 'shared'
+                                ? 'users'
+                                : 'file'),
                   size: 20,
                 ),
               ], classes: 'project-tile $tile'),
@@ -438,7 +453,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
               'title': 'Delete',
               'data-testid': 'project-delete',
             },
-            onClick: () => setState(() => _deleteTarget = project),
+            onClick: () {
+              _deleteTarget.value = project;
+            },
           ),
         ], classes: 'project-card-actions'),
       ],
@@ -551,7 +568,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
   Component _deleteModal(Project project) {
     return ModalShell(
       title: 'Delete project?',
-      onClose: () => setState(() => _deleteTarget = null),
+      onClose: () {
+        _deleteTarget.value = null;
+      },
       size: 'sm',
       testId: 'delete-project-modal',
       children: [
@@ -564,7 +583,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
           button(
             classes: 'btn btn-outline',
             attributes: {'type': 'button', 'data-testid': 'cancel-delete-project'},
-            onClick: () => setState(() => _deleteTarget = null),
+            onClick: () {
+              _deleteTarget.value = null;
+            },
             [Component.text('Cancel')],
           ),
           button(
@@ -573,7 +594,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
             onClick: () {
               final name = project.name;
               _controller.deleteProject(project.id);
-              setState(() => _deleteTarget = null);
+              _deleteTarget.value = null;
               _controller.showToast('Deleted "$name"');
             },
             [const Icon('trash', size: 15), Component.text('Delete project')],

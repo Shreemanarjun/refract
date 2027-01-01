@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
+import 'package:signals_core/signals_core.dart';
 
 import '../components/brand.dart';
 import '../components/icon.dart';
@@ -11,6 +12,7 @@ import '../domain/models.dart';
 import '../domain/share_code.dart';
 import '../domain/text_stats.dart';
 import '../state/app_controller.dart';
+import '../state/signal_state.dart';
 
 class SharePage extends StatefulComponent {
   const SharePage({super.key, required this.controller, required this.code});
@@ -22,18 +24,21 @@ class SharePage extends StatefulComponent {
   State<SharePage> createState() => _SharePageState();
 }
 
-class _SharePageState extends State<SharePage> {
+class _SharePageState extends SignalState<SharePage> {
   ShareSnapshot? _snapshot;
   String? _error;
-  String? _selectedFile;
+  final _selectedFile = signal<String?>(null);
+
+  AppController get _controller => component.controller;
 
   @override
-  void initState() {
-    super.initState();
+  void initSignalState() {
     try {
       final snapshot = decodeShareCode(component.code);
       _snapshot = snapshot;
-      _selectedFile = snapshot.files.containsKey(snapshot.mainFile) ? snapshot.mainFile : snapshot.files.keys.first;
+      _selectedFile.value = snapshot.files.containsKey(snapshot.mainFile)
+          ? snapshot.mainFile
+          : snapshot.files.keys.first;
     } on FormatException catch (error) {
       _error = error.message;
     } catch (_) {
@@ -41,18 +46,24 @@ class _SharePageState extends State<SharePage> {
     }
   }
 
+  @override
+  void trackSignals() {
+    _controller.settings.value;
+    _selectedFile.value;
+  }
+
   void _toggleTheme() {
-    final controller = component.controller;
-    controller.updateSettings(controller.settings.copyWith(theme: controller.settings.isDark ? 'light' : 'dark'));
+    final settings = _controller.settings.value;
+    _controller.updateSettings(settings.copyWith(theme: settings.isDark ? 'light' : 'dark'));
   }
 
   void _import() {
     final snapshot = _snapshot;
     if (snapshot == null) return;
     final project = snapshot.toImportedProject();
-    component.controller.addProject(project);
-    component.controller.showToast('Imported "${project.name}"');
-    component.controller.openProject(project.id);
+    _controller.addProject(project);
+    _controller.showToast('Imported "${project.name}"');
+    _controller.openProject(project.id);
   }
 
   int _wordCount(ShareSnapshot snapshot) {
@@ -69,10 +80,10 @@ class _SharePageState extends State<SharePage> {
 
   @override
   Component build(BuildContext context) {
-    final controller = component.controller;
-    final settings = controller.settings;
+    final controller = _controller;
+    final settings = controller.settings.value;
     final snapshot = _snapshot;
-    return div([
+    return div(classes: 'share-page', [
       header([
         div([
           Brand(onClick: controller.openLanding),
@@ -130,12 +141,12 @@ class _SharePageState extends State<SharePage> {
         else if (snapshot != null)
           _buildSnapshot(snapshot),
       ], classes: 'share-main'),
-    ], classes: 'share-page');
+    ]);
   }
 
   Component _buildSnapshot(ShareSnapshot snapshot) {
-    final files = snapshot.files.values.toList()..sort((a, b) => a.path.compareTo(b.path));
-    final selected = snapshot.files[_selectedFile] ?? files.first;
+    final files = snapshot.files.values.toList()..sort((left, right) => left.path.compareTo(right.path));
+    final selected = snapshot.files[_selectedFile.value] ?? files.first;
     final words = _wordCount(snapshot);
     return div([
       div([
@@ -169,23 +180,15 @@ class _SharePageState extends State<SharePage> {
           for (final file in files)
             button(
               [
-                Icon(
-                  file.isBinary
-                      ? 'image'
-                      : file.path.isBibFile
-                      ? 'book'
-                      : 'file',
-                  size: 15,
-                ),
+                Icon(file.isBinary ? 'image' : (file.path.isBibFile ? 'book' : 'file'), size: 15),
                 span([Component.text(file.path)], classes: 'share-file-name'),
                 if (file.path == snapshot.mainFile) span([Component.text('MAIN')], classes: 'mini-badge'),
               ],
               classes: 'share-file ${file.path == selected.path ? 'active' : ''}',
-              attributes: {
-                'type': 'button',
-                'data-testid': 'share-file-${file.path}',
+              attributes: {'type': 'button', 'data-testid': 'share-file-${file.path}'},
+              onClick: () {
+                _selectedFile.value = file.path;
               },
-              onClick: () => setState(() => _selectedFile = file.path),
             ),
         ], classes: 'share-files'),
         section([

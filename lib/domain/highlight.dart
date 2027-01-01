@@ -114,7 +114,8 @@ List<HighlightToken> highlightLatex(String source) {
 
     if (char == '\\' && i + 1 < n) {
       final nextCode = source.codeUnitAt(i + 1);
-      final isLetter = (nextCode >= 0x41 && nextCode <= 0x5a) || (nextCode >= 0x61 && nextCode <= 0x7a) || nextCode == 0x40;
+      final isLetter =
+          (nextCode >= 0x41 && nextCode <= 0x5a) || (nextCode >= 0x61 && nextCode <= 0x7a) || nextCode == 0x40;
       if (isLetter) {
         var end = i + 1;
         while (end < n) {

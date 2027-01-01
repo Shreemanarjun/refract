@@ -27,7 +27,11 @@ class ProjectTemplate {
       for (final entry in textFiles.entries) entry.key: ProjectFile(path: entry.key, content: entry.value),
     };
     if (includeFigure) {
-      files['figures/result.png'] = const ProjectFile(path: 'figures/result.png', content: resultFigurePngBase64, isBinary: true);
+      files['figures/result.png'] = const ProjectFile(
+        path: 'figures/result.png',
+        content: resultFigurePngBase64,
+        isBinary: true,
+      );
     }
     return files;
   }
@@ -252,7 +256,7 @@ Show your reasoning. You may cite standard results, but state any theorem you us
 
 \begin{problem}
 Let $A$ be an $n \times n$ matrix with eigenvalues $\lambda_1, \dots, \lambda_n$. Express $\operatorname{tr}(A)$ and $\det(A)$ in terms of the eigenvalues.
-\end{solution}
+\end{problem}
 
 \begin{solution}
 The trace is the sum of the eigenvalues and the determinant is their product:
@@ -267,7 +271,7 @@ Both identities follow from the characteristic polynomial $p_A(t) = \det(tI - A)
 
 \begin{problem}
 Compute the expected number of comparisons needed to find the maximum of $n$ distinct numbers.
-\end{solution}
+\end{problem}
 
 \begin{solution}
 Every element except the maximum must lose at least one comparison, and the maximum must win $n-1$ comparisons. A single-elimination tournament achieves both bounds, so the expected and worst-case number of comparisons is
@@ -468,4 +472,5 @@ ProjectTemplate? templateById(String id) {
   return null;
 }
 
-Project createSeedProject({DateTime? now}) => samplePaperTemplate.createProject(name: 'Refracting Ideas — Demo Paper', now: now);
+Project createSeedProject({DateTime? now}) =>
+    samplePaperTemplate.createProject(name: 'Refracting Ideas — Demo Paper', now: now);

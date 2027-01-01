@@ -35,7 +35,8 @@ const aiProviders = <AiProviderPreset>[
     id: 'opencode-go',
     label: 'OpenCode Go',
     tagline: 'One subscription, many open models',
-    description: 'Use an OpenCode Go or Go Plus API key from the OpenCode Console. Requests are relayed by this site\'s serverless proxy so the required session header can be attached.',
+    description:
+        'Use an OpenCode Go or Go Plus API key from the OpenCode Console. Requests are relayed by this site\'s serverless proxy so the required session header can be attached.',
     baseUrl: 'https://opencode.ai/inference/go/openai/v1',
     defaultModel: 'glm-5.3',
     models: [
@@ -53,13 +54,15 @@ const aiProviders = <AiProviderPreset>[
     keyHint: 'oc_… (OpenCode Console API key)',
     consoleLabel: 'OpenCode Console',
     baseUrlEditable: false,
-    note: 'The built-in proxy at /api/ai/opencode-go adds the x-opencode-session header OpenCode Go requires. Your key is forwarded per request and never stored on the server.',
+    note:
+        'The built-in proxy at /api/ai/opencode-go adds the x-opencode-session header OpenCode Go requires. Your key is forwarded per request and never stored on the server.',
   ),
   AiProviderPreset(
     id: 'chatgpt',
     label: 'ChatGPT',
     tagline: 'OpenAI API · GPT models',
-    description: 'Connect an OpenAI API key to use GPT models with the full project in context. ChatGPT subscriptions do not include API access; create a key in the OpenAI platform.',
+    description:
+        'Connect an OpenAI API key to use GPT models with the full project in context. ChatGPT subscriptions do not include API access; create a key in the OpenAI platform.',
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-6.3-astra',
     models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.2'],
@@ -71,7 +74,8 @@ const aiProviders = <AiProviderPreset>[
     id: 'claude',
     label: 'Claude',
     tagline: 'Anthropic API · Claude models',
-    description: 'Connect an Anthropic API key to use Claude through the Messages API. Requests are sent directly from your browser to Anthropic with the direct-browser header.',
+    description:
+        'Connect an Anthropic API key to use Claude through the Messages API. Requests are sent directly from your browser to Anthropic with the direct-browser header.',
     baseUrl: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-sonnet-5-6',
     models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2', 'claude-haiku-5-5', 'claude-opus-4-8'],

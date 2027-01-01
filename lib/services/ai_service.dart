@@ -225,7 +225,9 @@ Future<String> requestAiCompletion({
     proxyOrigin: proxyOrigin,
   );
   if (!request.uri.hasScheme || request.uri.host.isEmpty) {
-    throw AiServiceException('The ${request.provider.label} endpoint URL is not valid. Check the base URL in Settings.');
+    throw AiServiceException(
+      'The ${request.provider.label} endpoint URL is not valid. Check the base URL in Settings.',
+    );
   }
   final owned = client == null;
   final httpClient = client ?? http.Client();
@@ -247,7 +249,9 @@ Future<String> requestAiCompletion({
   } on AiServiceException {
     rethrow;
   } on TimeoutException {
-    throw AiServiceException('The ${request.provider.label} request timed out. Try a shorter request or check the provider status.');
+    throw AiServiceException(
+      'The ${request.provider.label} request timed out. Try a shorter request or check the provider status.',
+    );
   } catch (_) {
     throw AiServiceException(
       'Could not reach ${request.provider.label}. Check your connection${request.provider.protocol == AiProtocol.opencodeGoProxy ? ', the /api/ai/opencode-go proxy,' : ' and base URL in Settings,'} and try again.',

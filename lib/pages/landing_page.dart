@@ -1,9 +1,11 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
+import 'package:signals_core/signals_core.dart';
 
 import '../components/brand.dart';
 import '../components/icon.dart';
 import '../services/browser_service.dart';
+import '../state/signal_state.dart';
 
 /// Public marketing landing page for Refract.
 ///
@@ -63,13 +65,18 @@ class _Nav extends StatefulComponent {
   State<_Nav> createState() => _NavState();
 }
 
-class _NavState extends State<_Nav> {
-  bool _menuOpen = false;
+class _NavState extends SignalState<_Nav> {
+  final _menuOpen = signal(false);
 
-  void _toggleMenu() => setState(() => _menuOpen = !_menuOpen);
+  @override
+  void trackSignals() {
+    _menuOpen.value;
+  }
+
+  void _toggleMenu() => _menuOpen.value = !_menuOpen.value;
 
   void _closeMenu() {
-    if (_menuOpen) setState(() => _menuOpen = false);
+    if (_menuOpen.value) _menuOpen.value = false;
   }
 
   void _goTo(String sectionId) {
@@ -126,19 +133,19 @@ class _NavState extends State<_Nav> {
               type: ButtonType.button,
               attributes: {
                 'data-testid': 'landing-mobile-toggle',
-                'aria-label': _menuOpen ? 'Close menu' : 'Open menu',
-                'aria-expanded': _menuOpen ? 'true' : 'false',
+                'aria-label': _menuOpen.value ? 'Close menu' : 'Open menu',
+                'aria-expanded': _menuOpen.value ? 'true' : 'false',
                 'aria-controls': 'landing-mobile-menu',
               },
               onClick: _toggleMenu,
-              [Icon(_menuOpen ? 'close' : 'menu', size: 20)],
+              [Icon(_menuOpen.value ? 'close' : 'menu', size: 20)],
             ),
           ]),
         ]),
         div(
           id: 'landing-mobile-menu',
           classes: 'landing-mobile-menu',
-          attributes: {'data-testid': 'landing-mobile-menu', if (!_menuOpen) 'hidden': ''},
+          attributes: {'data-testid': 'landing-mobile-menu', if (!_menuOpen.value) 'hidden': ''},
           [
             for (final item in _navItems)
               button(
@@ -348,7 +355,10 @@ class _HeroMockup extends StatelessComponent {
         for (final line in _editorLines) _codeLine(line),
       ]),
       div(classes: 'landing-editor-status', [
-        span(classes: 'landing-status-item', [span(classes: 'landing-status-dot', []), Component.text('TeX Live 2026')]),
+        span(classes: 'landing-status-item', [
+          span(classes: 'landing-status-dot', []),
+          Component.text('TeX Live'),
+        ]),
         span(classes: 'landing-status-item', [Component.text('Ln 6, Col 1')]),
       ]),
     ]);
@@ -372,7 +382,7 @@ class _HeroMockup extends StatelessComponent {
     return div(classes: 'landing-pdf', [
       span(classes: 'landing-pdf-badge', [Component.text('PDF')]),
       div(classes: 'landing-pdf-page', [
-        span(classes: 'landing-pdf-journal', [Component.text('Journal of Refracted Systems · Vol. 1')]),
+        span(classes: 'landing-pdf-journal', [Component.text('Refracted Systems · Vol. 1')]),
         div(classes: 'landing-pdf-title', [Component.text('Refracting Ideas: A Prism-Style Workbench for LaTeX')]),
         span(classes: 'landing-pdf-authors', [Component.text('A. Researcher · B. Coauthor')]),
         span(classes: 'landing-pdf-rule', []),
@@ -904,13 +914,16 @@ class _Faq extends StatefulComponent {
   State<_Faq> createState() => _FaqState();
 }
 
-class _FaqState extends State<_Faq> {
-  int? _openIndex;
+class _FaqState extends SignalState<_Faq> {
+  final _openIndex = signal<int?>(null);
+
+  @override
+  void trackSignals() {
+    _openIndex.value;
+  }
 
   void _toggle(int index) {
-    setState(() {
-      _openIndex = _openIndex == index ? null : index;
-    });
+    _openIndex.value = _openIndex.value == index ? null : index;
   }
 
   @override
@@ -945,7 +958,7 @@ class _FaqState extends State<_Faq> {
 
   Component _faqItem(int index) {
     final entry = _faq[index];
-    final open = _openIndex == index;
+    final open = _openIndex.value == index;
     final triggerId = 'landing-faq-trigger-$index';
     final panelId = 'landing-faq-panel-$index';
     return div(classes: 'landing-faq-item${open ? ' landing-faq-item-open' : ''}', [
@@ -1094,7 +1107,7 @@ class _Footer extends StatelessComponent {
                 button(
                   classes: 'landing-foot-link',
                   type: ButtonType.button,
-                  attributes: {'data-testid': 'landing-foot-${item.key}'},
+                  attributes: {'data-testid': 'landing-foot-section-${item.key}'},
                   onClick: () => scrollToId(item.sectionId),
                   [Component.text(item.label)],
                 ),
@@ -1302,7 +1315,7 @@ const _features = <_Feature>[
     'History, share links and live tabs',
     'Snapshot a draft before a big rewrite and restore it in one click. Share a compressed link that opens as an '
         'editable copy, or open a second tab to co-edit live with presence and comments.',
-    'Snapshots · Compressed links · BroadcastChannel',
+    'Snapshots · Share links · Live tabs',
   ),
   _Feature(
     '06',
@@ -1438,8 +1451,9 @@ const _faq = <_FaqEntry>[
     "Not by default. Refract is a static app with no backend. Projects and settings live in your browser's "
         'localStorage, and compilation runs in a Web Worker on your machine. Two things use the network, and only '
         'when you use them: literature search queries OpenAlex (falling back to Crossref), and AI requests go to the '
-        'OpenAI-compatible endpoint you configure. Your API key is stored locally and is never included in exports '
-        'or share links.',
+        'provider you pick. ChatGPT and Claude requests go directly from your browser; OpenCode Go requests pass '
+        'through the same-origin serverless proxy on the hosted site. Your API key is stored locally and is never '
+        'included in exports or share links.',
   ),
   _FaqEntry(
     'Do I need a TeX installation?',
@@ -1448,9 +1462,11 @@ const _faq = <_FaqEntry>[
   ),
   _FaqEntry(
     'Which AI models work?',
-    'Any model behind an OpenAI-compatible /chat/completions endpoint. In Settings you choose the base URL, model '
-        'name, and API key; the defaults point at OpenAI. Prefer to stay offline? The local assistant still handles '
-        'proofreading, outlines, and common compile fixes without a key.',
+    'Three integrations ship in Settings: OpenCode Go (models such as GLM 5.3, Kimi K3.1 Pro, and DeepSeek V4 Pro '
+        'through the included serverless proxy), ChatGPT (OpenAI API models such as GPT-6.3 Astra), and Claude '
+        '(Anthropic models such as Claude Sonnet 5.6). You can also edit the base URL and model ID for a gateway. '
+        'Prefer to stay offline? The local assistant still handles proofreading, outlines, and common compile fixes '
+        'without a key.',
   ),
   _FaqEntry(
     'Can I self-host and collaborate?',

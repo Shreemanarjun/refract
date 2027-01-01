@@ -323,17 +323,16 @@ class ProjectComment {
   final DateTime createdAt;
   final bool resolved;
 
-  ProjectComment copyWith({String? body, String? filePath, int? line, bool? resolved, String? quote}) =>
-      ProjectComment(
-        id: id,
-        author: author,
-        body: body ?? this.body,
-        quote: quote ?? this.quote,
-        line: line ?? this.line,
-        filePath: filePath ?? this.filePath,
-        createdAt: createdAt,
-        resolved: resolved ?? this.resolved,
-      );
+  ProjectComment copyWith({String? body, String? filePath, int? line, bool? resolved, String? quote}) => ProjectComment(
+    id: id,
+    author: author,
+    body: body ?? this.body,
+    quote: quote ?? this.quote,
+    line: line ?? this.line,
+    filePath: filePath ?? this.filePath,
+    createdAt: createdAt,
+    resolved: resolved ?? this.resolved,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -496,7 +495,9 @@ class Project {
     final mainCandidate = (json['mainFile'] ?? '').toString();
     final mainFile = files.containsKey(mainCandidate)
         ? mainCandidate
-        : files.values.where((f) => f.path.isTexFile).map((f) => f.path).firstOrNull ?? files.keys.firstOrNull ?? 'main.tex';
+        : files.values.where((f) => f.path.isTexFile).map((f) => f.path).firstOrNull ??
+              files.keys.firstOrNull ??
+              'main.tex';
     return Project(
       id: (json['id'] ?? newId('prj')).toString(),
       name: (json['name'] ?? 'Untitled project').toString(),
@@ -581,7 +582,9 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final theme = json['theme'] == 'dark' ? 'dark' : 'light';
     final engine = (json['compileEngine'] ?? 'auto').toString();
-    final providerId = json['aiProvider'] is String ? json['aiProvider'] as String : inferAiProviderId(json['aiBaseUrl']?.toString());
+    final providerId = json['aiProvider'] is String
+        ? json['aiProvider'] as String
+        : inferAiProviderId(json['aiBaseUrl']?.toString());
     final preset = aiProviderById(providerId);
     final author = (json['authorName'] ?? 'Researcher').toString().trim();
     final baseUrl = (json['aiBaseUrl'] ?? preset.baseUrl).toString().trim();

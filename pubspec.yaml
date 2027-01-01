@@ -10,6 +10,7 @@ dependencies:
   archive: ^4.0.7
   http: ^1.6.0
   jaspr: ^0.23.4
+  signals_core: ^7.0.0
   web: ^1.1.1
 
 dev_dependencies:

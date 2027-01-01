@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
+import 'package:signals_core/signals_core.dart';
 import 'package:web/web.dart' as web;
 
 import '../components/brand.dart';
@@ -27,6 +28,7 @@ import '../services/browser_service.dart';
 import '../services/compiler_service.dart';
 import '../services/literature_service.dart';
 import '../state/app_controller.dart';
+import '../state/signal_state.dart';
 
 class EditorPage extends StatefulComponent {
   const EditorPage({super.key, required this.controller, required this.projectId});
@@ -38,83 +40,117 @@ class EditorPage extends StatefulComponent {
   State<EditorPage> createState() => _EditorPageState();
 }
 
-class _EditorPageState extends State<EditorPage> {
-  Project? _project;
-  String? _activeFile;
-  String? _activeThreadId;
+class _EditorPageState extends SignalState<EditorPage> {
+  final _project = signal<Project?>(null);
+  final _activeFile = signal<String?>(null);
+  final _activeThreadId = signal<String?>(null);
 
-  String _layout = 'split';
-  bool _sidebarOpen = true;
-  bool _aiOpen = true;
-  int _sidebarTab = 0;
+  final _layout = signal('split');
+  final _sidebarOpen = signal(true);
+  final _aiOpen = signal(true);
+  final _sidebarTab = signal(0);
 
-  String _saving = 'saved';
+  final _saving = signal('saved');
   Timer? _saveTimer;
   Timer? _broadcastTimer;
   bool _saveErrorShown = false;
 
-  CompileOutcome? _compileResult;
-  bool _compiling = false;
-  String _compileResultDetail = '';
-  DateTime? _compileResultStarted;
-  Duration? _compileResultDuration;
+  final _compileResult = signal<CompileOutcome?>(null);
+  final _compiling = signal(false);
+  final _compileResultDetail = signal('');
 
-  String? _modal;
-  String? _fileTarget;
-  String _modalInput = '';
-  String _modalError = '';
-  String _shareLink = '';
-  int _shareLinkLength = 0;
+  final _modal = signal<String?>(null);
+  final _fileTarget = signal<String?>(null);
+  final _modalInput = signal('');
+  final _modalError = signal('');
+  final _shareLink = signal('');
+  final _shareLinkLength = signal(0);
 
-  bool _symbolsOpen = false;
-  CompletionContext? _completion;
-  int _completionIndex = 0;
+  final _symbolsOpen = signal(false);
+  final _completion = signal<CompletionContext?>(null);
+  final _completionIndex = signal(0);
   int _cursor = 0;
 
-  String _aiInput = '';
-  bool _aiBusy = false;
+  final _aiInput = signal('');
+  final _aiBusy = signal(false);
 
-  String _litQuery = '';
-  List<Paper> _litResults = [];
-  bool _litLoading = false;
-  bool _litSearched = false;
-  String _litError = '';
-  String _litNotice = '';
-  String _litSource = '';
+  final _litQuery = signal('');
+  final _litResults = signal<List<Paper>>(const []);
+  final _litLoading = signal(false);
+  final _litSearched = signal(false);
+  final _litError = signal('');
+  final _litNotice = signal('');
+  final _litSource = signal('');
   int _litSeq = 0;
 
-  bool _commentComposing = false;
-  String _commentBody = '';
-  String _commentQuote = '';
-  int _commentLine = 1;
-  String _commentTargetFile = '';
+  final _commentComposing = signal(false);
+  final _commentBody = signal('');
+  final _commentQuote = signal('');
+  final _commentLine = signal(1);
+  final _commentTargetFile = signal('');
 
   final String _senderId = newId('tab');
   web.BroadcastChannel? _channel;
-  final Map<String, String> _peers = {};
+  final _peers = signal<Map<String, String>>(const {});
   final Map<String, DateTime> _peerSeen = {};
   Timer? _presenceTimer;
 
   JSExportedDartFunction? _docKeyHandler;
 
-  // ignore: unused_field
-  DateTime? _lastSavedAt;
-
   AppController get _controller => component.controller;
-  Project get _p => _project!;
+  Project get _p => _project.value!;
+
+  void _update(void Function() mutate) {
+    batch(mutate);
+  }
 
   @override
-  void initState() {
-    super.initState();
+  void trackSignals() {
+    _controller.settings.value;
+    _project.value;
+    _activeFile.value;
+    _activeThreadId.value;
+    _layout.value;
+    _sidebarOpen.value;
+    _aiOpen.value;
+    _sidebarTab.value;
+    _saving.value;
+    _compileResult.value;
+    _compiling.value;
+    _compileResultDetail.value;
+    _modal.value;
+    _fileTarget.value;
+    _modalError.value;
+    _shareLinkLength.value;
+    _symbolsOpen.value;
+    _completion.value;
+    _completionIndex.value;
+    _aiInput.value;
+    _aiBusy.value;
+    _litResults.value;
+    _litLoading.value;
+    _litSearched.value;
+    _litError.value;
+    _litNotice.value;
+    _litSource.value;
+    _commentComposing.value;
+    _commentQuote.value;
+    _commentLine.value;
+    _commentTargetFile.value;
+    _peers.value;
+  }
+
+  @override
+  void initSignalState() {
     final found = _controller.projectById(component.projectId);
-    _project = found;
+    _project.value = found;
     if (found == null) return;
-    _activeFile = _initialFile(found);
-    _activeThreadId = found.threads.isNotEmpty ? found.threads.last.id : null;
+    _activeFile.value = _initialFile(found);
+    _activeThreadId.value = found.threads.isNotEmpty ? found.threads.last.id : null;
     final width = web.window.innerWidth;
-    _layout = width >= 1000 ? 'split' : 'editor';
-    _aiOpen = width >= 1180;
-    _sidebarOpen = width >= 860;
+    _layout.value = width >= 1000 ? 'split' : 'editor';
+    _aiOpen.value = width >= 1180;
+    _sidebarOpen.value = width >= 860;
     _initLive();
     _installKeyHandler();
     Future.microtask(_syncEditorDom);
@@ -127,20 +163,32 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   @override
-  void dispose() {
+  void disposeSignalState() {
     _saveTimer?.cancel();
     _broadcastTimer?.cancel();
     _presenceTimer?.cancel();
-    if (_saving == 'saving' && _project != null) {
-      _controller.saveProjectSilently(_project!);
+    if (_saving.value == 'saving' && _project.value != null) {
+      _controller.saveProjectSilently(_project.value!);
     }
-    _postLive({'type': 'bye', 'sender': _senderId});
-    _channel?.close();
-    _channel?.onmessage = null;
+    final channel = _channel;
     _channel = null;
+    if (channel != null) {
+      try {
+        channel.postMessage(jsonEncode({'type': 'bye', 'sender': _senderId}).toJS);
+      } catch (_) {
+        // Ignore a channel that is already closed.
+      }
+      channel.onmessage = null;
+      Future<void>.delayed(const Duration(milliseconds: 150), () {
+        try {
+          channel.close();
+        } catch (_) {
+          // Already closed.
+        }
+      });
+    }
     final handler = _docKeyHandler;
     if (handler != null) web.document.removeEventListener('keydown', handler);
-    super.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -149,9 +197,9 @@ class _EditorPageState extends State<EditorPage> {
 
   void _commit(Project next, {bool immediate = false}) {
     if (!mounted) return;
-    setState(() {
-      _project = next;
-      _saving = 'saving';
+    _update(() {
+      _project.value = next;
+      _saving.value = 'saving';
     });
     _scheduleSave(immediate: immediate);
     _scheduleBroadcast();
@@ -168,13 +216,12 @@ class _EditorPageState extends State<EditorPage> {
 
   void _saveNow() {
     _saveTimer?.cancel();
-    final project = _project;
+    final project = _project.value;
     if (project == null || !mounted) return;
     final ok = _controller.saveProjectSilently(project);
     if (!mounted) return;
-    setState(() {
-      _saving = ok ? 'saved' : 'error';
-      if (ok) _lastSavedAt = DateTime.now();
+    _update(() {
+      _saving.value = ok ? 'saved' : 'error';
     });
     if (!ok && !_saveErrorShown) {
       _saveErrorShown = true;
@@ -186,14 +233,14 @@ class _EditorPageState extends State<EditorPage> {
   void _scheduleBroadcast() {
     _broadcastTimer?.cancel();
     _broadcastTimer = Timer(const Duration(milliseconds: 90), () {
-      final project = _project;
+      final project = _project.value;
       if (project == null) return;
       _postLive({'type': 'sync', 'sender': _senderId, 'author': _author, 'project': project.toJson()});
     });
   }
 
   String get _author {
-    final name = _controller.settings.authorName.trim();
+    final name = _controller.settings.value.authorName.trim();
     return name.isEmpty ? 'Researcher' : name;
   }
 
@@ -206,7 +253,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _initLive() {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     try {
       final channel = web.BroadcastChannel('refract-live-${project.id}');
@@ -222,23 +269,24 @@ class _EditorPageState extends State<EditorPage> {
     _postPresence();
     _presenceTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _postPresence();
-      final cutoff = DateTime.now().subtract(const Duration(seconds: 10));
+      final cutoff = DateTime.now().subtract(const Duration(seconds: 30));
       final stale = _peerSeen.entries.where((e) => e.value.isBefore(cutoff)).map((e) => e.key).toList();
       if (stale.isEmpty) return;
+      final nextPeers = Map<String, String>.from(_peers.value);
       for (final id in stale) {
         _peerSeen.remove(id);
-        _peers.remove(id);
+        nextPeers.remove(id);
       }
-      if (mounted) setState(() {});
+      _peers.value = nextPeers;
     });
   }
 
   void _postPresence() {
-    _postLive({'type': 'presence', 'sender': _senderId, 'author': _author, 'file': _activeFile});
+    _postLive({'type': 'presence', 'sender': _senderId, 'author': _author, 'file': _activeFile.value});
   }
 
   void _handleLiveMessage(String raw) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     try {
       final decoded = jsonDecode(raw);
@@ -249,17 +297,17 @@ class _EditorPageState extends State<EditorPage> {
       final author = (message['author'] ?? 'Collaborator').toString();
       final type = message['type'];
       if (type == 'bye') {
-        final removed = _peers.remove(sender) != null;
         _peerSeen.remove(sender);
-        if (removed && mounted) setState(() {});
+        if (_peers.value.containsKey(sender)) {
+          _peers.value = Map<String, String>.from(_peers.value)..remove(sender);
+        }
         return;
       }
-      final wasNew = !_peers.containsKey(sender);
-      _peers[sender] = author;
+      final wasNew = !_peers.value.containsKey(sender);
+      _peers.value = {..._peers.value, sender: author};
       _peerSeen[sender] = DateTime.now();
       if (type == 'presence') {
         if (wasNew) _postPresence();
-        if (mounted) setState(() {});
         return;
       }
       if (type == 'sync') {
@@ -276,17 +324,17 @@ class _EditorPageState extends State<EditorPage> {
 
   void _applyRemoteProject(Project remote) {
     if (!mounted) return;
-    final active = _activeFile;
+    final active = _activeFile.value;
     final nextActive = active != null && remote.files.containsKey(active) ? active : _initialFile(remote);
-    setState(() {
-      _project = remote;
-      _activeFile = nextActive;
-      if (_activeThreadId == null || remote.thread(_activeThreadId) == null) {
-        _activeThreadId = remote.threads.isNotEmpty ? remote.threads.last.id : null;
+    _update(() {
+      _project.value = remote;
+      _activeFile.value = nextActive;
+      if (_activeThreadId.value == null || remote.thread(_activeThreadId.value) == null) {
+        _activeThreadId.value = remote.threads.isNotEmpty ? remote.threads.last.id : null;
       }
-      _completion = null;
-      _symbolsOpen = false;
-      _saving = 'saved';
+      _completion.value = null;
+      _symbolsOpen.value = false;
+      _saving.value = 'saved';
     });
     _controller.saveProjectSilently(remote);
     Future.microtask(() {
@@ -300,8 +348,8 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   ProjectFile? get _activeFileObj {
-    final project = _project;
-    final path = _activeFile;
+    final project = _project.value;
+    final path = _activeFile.value;
     if (project == null || path == null) return null;
     return project.files[path];
   }
@@ -336,16 +384,12 @@ class _EditorPageState extends State<EditorPage> {
   void _syncThreadSelect() {
     final element = web.document.getElementById('ai-thread-select');
     if (element is web.HTMLSelectElement) {
-      element.value = _activeThreadId ?? '';
+      element.value = _activeThreadId.value ?? '';
     }
   }
 
-  void _focusEditor() {
-    Future.microtask(() => focusElementById('latex-editor-input'));
-  }
-
   CompletionContext? _completionFor(String source, int cursor) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return null;
     final entries = projectBibEntries(project);
     return completionContext(
@@ -358,7 +402,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _onEditorInput(String value) {
-    final project = _project;
+    final project = _project.value;
     final file = _activeFileObj;
     if (project == null || file == null || file.isBinary) return;
     final area = textAreaById('latex-editor-input');
@@ -372,11 +416,11 @@ class _EditorPageState extends State<EditorPage> {
       },
       updatedAt: DateTime.now().toUtc(),
     );
-    setState(() {
-      _project = next;
-      _completion = completion;
-      _completionIndex = 0;
-      _saving = 'saving';
+    _update(() {
+      _project.value = next;
+      _completion.value = completion;
+      _completionIndex.value = 0;
+      _saving.value = 'saving';
     });
     _scheduleSave();
     _scheduleBroadcast();
@@ -394,27 +438,30 @@ class _EditorPageState extends State<EditorPage> {
 
   void _handleEditorKeyDown(web.KeyboardEvent event) {
     final key = event.key;
-    final completion = _completion;
+    final completion = _completion.value;
     if (completion != null && completion.items.isNotEmpty) {
       if (key == 'ArrowDown') {
         event.preventDefault();
-        setState(() => _completionIndex = (_completionIndex + 1) % completion.items.length);
+        _update(() => _completionIndex.value = (_completionIndex.value + 1) % completion.items.length);
         return;
       }
       if (key == 'ArrowUp') {
         event.preventDefault();
-        setState(() => _completionIndex = (_completionIndex - 1 + completion.items.length) % completion.items.length);
+        _update(
+          () =>
+              _completionIndex.value = (_completionIndex.value - 1 + completion.items.length) % completion.items.length,
+        );
         return;
       }
       if (key == 'Enter' || key == 'Tab') {
         event.preventDefault();
-        final index = _completionIndex.clamp(0, completion.items.length - 1);
+        final index = _completionIndex.value.clamp(0, completion.items.length - 1);
         _applyCompletionItem(completion.items[index]);
         return;
       }
       if (key == 'Escape') {
         event.preventDefault();
-        setState(() => _completion = null);
+        _update(() => _completion.value = null);
         return;
       }
     }
@@ -423,14 +470,14 @@ class _EditorPageState extends State<EditorPage> {
       _insertTemplateText('  ');
       return;
     }
-    if (key == 'Escape' && _symbolsOpen) {
+    if (key == 'Escape' && _symbolsOpen.value) {
       event.preventDefault();
-      setState(() => _symbolsOpen = false);
+      _update(() => _symbolsOpen.value = false);
     }
   }
 
   void _insertTemplateText(String template) {
-    final project = _project;
+    final project = _project.value;
     final file = _activeFileObj;
     final area = textAreaById('latex-editor-input');
     if (project == null || file == null || file.isBinary || area == null) return;
@@ -451,20 +498,20 @@ class _EditorPageState extends State<EditorPage> {
       },
       updatedAt: DateTime.now().toUtc(),
     );
-    setState(() {
-      _project = next;
-      _completion = _completionFor(edit.source, edit.cursor);
-      _completionIndex = 0;
-      _symbolsOpen = false;
-      _saving = 'saving';
+    _update(() {
+      _project.value = next;
+      _completion.value = _completionFor(edit.source, edit.cursor);
+      _completionIndex.value = 0;
+      _symbolsOpen.value = false;
+      _saving.value = 'saving';
     });
     _scheduleSave();
     _scheduleBroadcast();
   }
 
   void _applyCompletionItem(CompletionItem item) {
-    final context = _completion;
-    final project = _project;
+    final context = _completion.value;
+    final project = _project.value;
     final file = _activeFileObj;
     final area = textAreaById('latex-editor-input');
     if (context == null || project == null || file == null || file.isBinary || area == null) return;
@@ -482,11 +529,11 @@ class _EditorPageState extends State<EditorPage> {
       },
       updatedAt: DateTime.now().toUtc(),
     );
-    setState(() {
-      _project = next;
-      _completion = null;
-      _completionIndex = 0;
-      _saving = 'saving';
+    _update(() {
+      _project.value = next;
+      _completion.value = null;
+      _completionIndex.value = 0;
+      _saving.value = 'saving';
     });
     _scheduleSave();
     _scheduleBroadcast();
@@ -497,28 +544,28 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _selectFile(String path) {
-    if (_activeFile == path) {
-      setState(() {
-        _completion = null;
-        _symbolsOpen = false;
-        _sidebarOpen = web.window.innerWidth >= 860;
+    if (_activeFile.value == path) {
+      _update(() {
+        _completion.value = null;
+        _symbolsOpen.value = false;
+        _sidebarOpen.value = web.window.innerWidth >= 860;
       });
       return;
     }
-    setState(() {
-      _activeFile = path;
-      _completion = null;
-      _symbolsOpen = false;
+    _update(() {
+      _activeFile.value = path;
+      _completion.value = null;
+      _symbolsOpen.value = false;
     });
     Future.microtask(() => _syncEditorDom(resetScroll: true));
     _postPresence();
   }
 
   void _afterFileChange({String? newPath}) {
-    setState(() {
-      _completion = null;
-      _symbolsOpen = false;
-      if (newPath != null) _activeFile = newPath;
+    _update(() {
+      _completion.value = null;
+      _symbolsOpen.value = false;
+      if (newPath != null) _activeFile.value = newPath;
     });
     Future.microtask(() => _syncEditorDom(resetScroll: true));
     _postPresence();
@@ -531,7 +578,7 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _handleUpload(web.Event event) async {
     final input = event.target as web.HTMLInputElement?;
     final files = input?.files;
-    final project = _project;
+    final project = _project.value;
     if (input == null || files == null || files.length == 0 || project == null) return;
     var next = project;
     final added = <String>[];
@@ -576,13 +623,13 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _openModal(String name, {String? filePath, String initial = ''}) {
-    setState(() {
-      _modal = name;
-      _fileTarget = filePath;
-      _modalInput = initial;
-      _modalError = '';
-      _symbolsOpen = false;
-      _completion = null;
+    _update(() {
+      _modal.value = name;
+      _fileTarget.value = filePath;
+      _modalInput.value = initial;
+      _modalError.value = '';
+      _symbolsOpen.value = false;
+      _completion.value = null;
     });
     if (name == 'renameProject' || name == 'newFile' || name == 'renameFile') {
       Future.microtask(() => focusElementById('modal-text-input'));
@@ -590,21 +637,21 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _closeModal() {
-    if (_modal == null) return;
-    setState(() {
-      _modal = null;
-      _fileTarget = null;
-      _modalInput = '';
-      _modalError = '';
+    if (_modal.value == null) return;
+    _update(() {
+      _modal.value = null;
+      _fileTarget.value = null;
+      _modalInput.value = '';
+      _modalError.value = '';
     });
   }
 
   void _submitRenameProject() {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
-    final name = _modalInput.trim();
+    final name = _modalInput.value.trim();
     if (name.isEmpty) {
-      setState(() => _modalError = 'Give the project a name.');
+      _update(() => _modalError.value = 'Give the project a name.');
       return;
     }
     final next = project.copyWith(name: name, updatedAt: DateTime.now().toUtc());
@@ -614,24 +661,24 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _submitNewFile() {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
-    final raw = _modalInput.trim().normalizedPath;
+    final raw = _modalInput.value.trim().normalizedPath;
     final validation = validateFilePath(raw);
     if (validation != null) {
-      setState(() => _modalError = validation);
+      _update(() => _modalError.value = validation);
       return;
     }
     if (project.files.containsKey(raw)) {
-      setState(() => _modalError = '$raw already exists in this project.');
+      _update(() => _modalError.value = '$raw already exists in this project.');
       return;
     }
     if (raw.isBinaryPath) {
-      setState(() => _modalError = 'Use Upload for images and other binary assets.');
+      _update(() => _modalError.value = 'Use Upload for images and other binary assets.');
       return;
     }
     if (project.files.length >= maxProjectFiles) {
-      setState(() => _modalError = 'This project already has the maximum number of files.');
+      _update(() => _modalError.value = 'This project already has the maximum number of files.');
       return;
     }
     final next = project.copyWith(
@@ -648,18 +695,18 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _submitRenameFile() {
-    final project = _project;
-    final oldPath = _fileTarget;
+    final project = _project.value;
+    final oldPath = _fileTarget.value;
     if (project == null || oldPath == null) return;
     final existing = project.files[oldPath];
     if (existing == null) {
       _closeModal();
       return;
     }
-    final raw = _modalInput.trim().normalizedPath;
+    final raw = _modalInput.value.trim().normalizedPath;
     final validation = validateFilePath(raw);
     if (validation != null) {
-      setState(() => _modalError = validation);
+      _update(() => _modalError.value = validation);
       return;
     }
     if (raw == oldPath) {
@@ -667,7 +714,7 @@ class _EditorPageState extends State<EditorPage> {
       return;
     }
     if (project.files.containsKey(raw)) {
-      setState(() => _modalError = '$raw already exists in this project.');
+      _update(() => _modalError.value = '$raw already exists in this project.');
       return;
     }
     final files = <String, ProjectFile>{};
@@ -685,7 +732,7 @@ class _EditorPageState extends State<EditorPage> {
       comments: comments,
       updatedAt: DateTime.now().toUtc(),
     );
-    final wasActive = _activeFile == oldPath;
+    final wasActive = _activeFile.value == oldPath;
     _closeModal();
     _commit(next);
     _afterFileChange(newPath: wasActive ? raw : null);
@@ -693,8 +740,8 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _submitDeleteFile() {
-    final project = _project;
-    final target = _fileTarget;
+    final project = _project.value;
+    final target = _fileTarget.value;
     if (project == null || target == null) return;
     final existing = project.files[target];
     if (existing == null) {
@@ -702,20 +749,20 @@ class _EditorPageState extends State<EditorPage> {
       return;
     }
     if (project.files.length <= 1) {
-      setState(() => _modalError = 'A project needs at least one file.');
+      _update(() => _modalError.value = 'A project needs at least one file.');
       return;
     }
     if (existing.path.isTexFile) {
       final remainingTex = project.texFiles.where((f) => f.path != target).toList();
       if (remainingTex.isEmpty) {
-        setState(() => _modalError = 'A project needs at least one .tex file.');
+        _update(() => _modalError.value = 'A project needs at least one .tex file.');
         return;
       }
     }
     final files = Map<String, ProjectFile>.from(project.files)..remove(target);
     final newMain = target == project.mainFile ? findMainFile(files) : project.mainFile;
     if (newMain == null) {
-      setState(() => _modalError = 'A project needs at least one .tex file.');
+      _update(() => _modalError.value = 'A project needs at least one .tex file.');
       return;
     }
     final comments = project.comments.where((c) => c.filePath != target).toList();
@@ -727,7 +774,7 @@ class _EditorPageState extends State<EditorPage> {
     );
     _closeModal();
     _commit(next);
-    if (_activeFile == target) {
+    if (_activeFile.value == target) {
       _afterFileChange(newPath: newMain);
     } else {
       _afterFileChange();
@@ -736,7 +783,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _setMainFile(String path) {
-    final project = _project;
+    final project = _project.value;
     final file = project?.files[path];
     if (project == null || file == null || file.isBinary || !file.path.isTexFile) return;
     if (project.mainFile == path) return;
@@ -749,7 +796,7 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   void _createSnapshot({String? label}) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final now = DateTime.now().toUtc();
     final version = ProjectVersion(
@@ -764,7 +811,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _restoreVersion(ProjectVersion version) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final now = DateTime.now().toUtc();
     final safety = ProjectVersion(
@@ -780,19 +827,21 @@ class _EditorPageState extends State<EditorPage> {
       versions: [...project.versions, safety],
       updatedAt: now,
     );
-    final nextActive = _activeFile != null && next.files.containsKey(_activeFile) ? _activeFile : _initialFile(next);
+    final nextActive = _activeFile.value != null && next.files.containsKey(_activeFile.value)
+        ? _activeFile.value
+        : _initialFile(next);
     _commit(next, immediate: true);
-    setState(() {
-      _activeFile = nextActive;
-      _completion = null;
-      _symbolsOpen = false;
+    _update(() {
+      _activeFile.value = nextActive;
+      _completion.value = null;
+      _symbolsOpen.value = false;
     });
     Future.microtask(() => _syncEditorDom(resetScroll: true));
     _controller.showToast('Restored ${version.label}');
   }
 
   void _deleteVersion(String id) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     _commit(
       project.copyWith(versions: project.versions.where((v) => v.id != id).toList(), updatedAt: DateTime.now().toUtc()),
@@ -807,18 +856,18 @@ class _EditorPageState extends State<EditorPage> {
   String _baseUrl() => '${web.window.location.origin}${web.window.location.pathname}';
 
   void _openShareModal() {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final code = encodeShareCode(project);
-    setState(() {
-      _shareLink = '${_baseUrl()}#/share/$code';
-      _shareLinkLength = _shareLink.length;
+    _update(() {
+      _shareLink.value = '${_baseUrl()}#/share/$code';
+      _shareLinkLength.value = _shareLink.value.length;
     });
     _openModal('share');
   }
 
   Future<void> _copyShareLink() async {
-    final ok = await copyToClipboard(_shareLink);
+    final ok = await copyToClipboard(_shareLink.value);
     if (!mounted) return;
     if (ok) {
       _controller.showToast('Snapshot link copied');
@@ -860,55 +909,57 @@ class _EditorPageState extends State<EditorPage> {
       quote = source.substring(lineStart, lineEnd).trim();
     }
     if (quote.length > 140) quote = '${quote.substring(0, 137)}…';
-    setState(() {
-      _sidebarOpen = true;
-      _sidebarTab = 3;
-      _commentComposing = true;
-      _commentBody = '';
-      _commentQuote = quote;
-      _commentLine = line;
-      _commentTargetFile = file.path;
+    _update(() {
+      _sidebarOpen.value = true;
+      _sidebarTab.value = 3;
+      _commentComposing.value = true;
+      _commentBody.value = '';
+      _commentQuote.value = quote;
+      _commentLine.value = line;
+      _commentTargetFile.value = file.path;
     });
     Future.microtask(() => focusElementById('comment-body-input'));
   }
 
   void _postComment() {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
-    final body = _commentBody.trim();
+    final body = _commentBody.value.trim();
     if (body.isEmpty) {
       _controller.showToast('Write a comment first.', kind: 'error');
       Future.microtask(() => focusElementById('comment-body-input'));
       return;
     }
-    final filePath = _commentTargetFile.isEmpty ? (_activeFile ?? project.mainFile) : _commentTargetFile;
+    final filePath = _commentTargetFile.value.isEmpty
+        ? (_activeFile.value ?? project.mainFile)
+        : _commentTargetFile.value;
     final comment = ProjectComment(
       id: newId('note'),
       author: _author,
       body: body,
-      quote: _commentQuote,
-      line: _commentLine,
+      quote: _commentQuote.value,
+      line: _commentLine.value,
       filePath: filePath,
       createdAt: DateTime.now().toUtc(),
     );
-    setState(() {
-      _commentComposing = false;
-      _commentBody = '';
-      _commentQuote = '';
+    _update(() {
+      _commentComposing.value = false;
+      _commentBody.value = '';
+      _commentQuote.value = '';
     });
     _commit(project.copyWith(comments: [...project.comments, comment], updatedAt: DateTime.now().toUtc()));
     _controller.showToast('Comment added');
   }
 
   void _toggleCommentResolved(ProjectComment comment) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final comments = project.comments.map((c) => c.id == comment.id ? c.copyWith(resolved: !c.resolved) : c).toList();
     _commit(project.copyWith(comments: comments, updatedAt: DateTime.now().toUtc()));
   }
 
   void _deleteComment(String id) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final comments = project.comments.where((c) => c.id != id).toList();
     _commit(project.copyWith(comments: comments, updatedAt: DateTime.now().toUtc()));
@@ -928,18 +979,18 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _jumpToLocation(String path, int line) {
-    final project = _project;
+    final project = _project.value;
     final file = project?.files[path];
     if (project == null || file == null) {
       _controller.showToast('That file is no longer in the project.', kind: 'error');
       return;
     }
     if (!file.isBinary && file.path.isTexFile) {
-      setState(() {
-        _activeFile = path;
-        _completion = null;
-        _symbolsOpen = false;
-        if (web.window.innerWidth < 860) _sidebarOpen = false;
+      _update(() {
+        _activeFile.value = path;
+        _completion.value = null;
+        _symbolsOpen.value = false;
+        if (web.window.innerWidth < 860) _sidebarOpen.value = false;
       });
     }
     Future.microtask(() {
@@ -956,14 +1007,6 @@ class _EditorPageState extends State<EditorPage> {
       area.dispatchEvent(web.Event('scroll'));
       _syncEditorScrollFrom(area);
     });
-  }
-
-  int get _commentActiveLine {
-    final area = textAreaById('latex-editor-input');
-    final file = _activeFileObj;
-    if (area != null) return cursorLine(area.value, area.selectionStart);
-    if (file != null && !file.isBinary) return cursorLine(file.content, _cursor);
-    return 1;
   }
 
   // ---------------------------------------------------------------------------
@@ -990,43 +1033,43 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   Future<void> _searchLiterature() async {
-    final query = _litQuery.trim();
+    final query = _litQuery.value.trim();
     if (query.length < 2) {
-      setState(() {
-        _litError = 'Type at least two characters to search the literature.';
-        _litResults = [];
+      _update(() {
+        _litError.value = 'Type at least two characters to search the literature.';
+        _litResults.value = [];
       });
       return;
     }
     final seq = ++_litSeq;
-    setState(() {
-      _litLoading = true;
-      _litError = '';
-      _litNotice = '';
-      _litSearched = true;
+    _update(() {
+      _litLoading.value = true;
+      _litError.value = '';
+      _litNotice.value = '';
+      _litSearched.value = true;
     });
     try {
       final result = await searchLiterature(query);
       if (!mounted || seq != _litSeq) return;
-      setState(() {
-        _litLoading = false;
-        _litResults = result.papers;
-        _litSource = result.source;
-        _litNotice = result.notice;
+      _update(() {
+        _litLoading.value = false;
+        _litResults.value = result.papers;
+        _litSource.value = result.source;
+        _litNotice.value = result.notice;
       });
     } on LiteratureException catch (error) {
       if (!mounted || seq != _litSeq) return;
-      setState(() {
-        _litLoading = false;
-        _litError = error.message;
-        _litResults = [];
+      _update(() {
+        _litLoading.value = false;
+        _litError.value = error.message;
+        _litResults.value = [];
       });
     } catch (_) {
       if (!mounted || seq != _litSeq) return;
-      setState(() {
-        _litLoading = false;
-        _litError = 'Literature search is unavailable right now. Check your connection and try again.';
-        _litResults = [];
+      _update(() {
+        _litLoading.value = false;
+        _litError.value = 'Literature search is unavailable right now. Check your connection and try again.';
+        _litResults.value = [];
       });
     }
   }
@@ -1043,7 +1086,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _addPaper(Paper paper, {required bool cite}) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     if (_paperInBib(project, paper)) {
       _controller.showToast('That paper is already in your bibliography.');
@@ -1052,7 +1095,7 @@ class _EditorPageState extends State<EditorPage> {
     final entry = bibEntryForPaper(paper, taken: projectCitationKeys(project));
     var next = appendBibEntries(project, [entry]);
     var citeInserted = false;
-    final active = next.file(_activeFile);
+    final active = next.file(_activeFile.value);
     if (cite && active != null && !active.isBinary && active.path.isTexFile) {
       final area = textAreaById('latex-editor-input');
       final source = area?.value ?? active.content;
@@ -1089,9 +1132,9 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   void _newChat() {
-    setState(() {
-      _activeThreadId = null;
-      _aiInput = '';
+    _update(() {
+      _activeThreadId.value = null;
+      _aiInput.value = '';
     });
     final input = web.document.getElementById('ai-input');
     if (input is web.HTMLTextAreaElement) input.value = '';
@@ -1099,9 +1142,9 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _selectThread(String? id) {
-    setState(() {
-      _activeThreadId = id;
-      _aiInput = '';
+    _update(() {
+      _activeThreadId.value = id;
+      _aiInput.value = '';
     });
     final input = web.document.getElementById('ai-input');
     if (input is web.HTMLTextAreaElement) input.value = '';
@@ -1109,13 +1152,13 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _deleteActiveThread() {
-    final project = _project;
-    final id = _activeThreadId;
+    final project = _project.value;
+    final id = _activeThreadId.value;
     if (project == null || id == null) return;
     final remaining = project.threads.where((t) => t.id != id).toList();
     final next = project.copyWith(threads: remaining, updatedAt: DateTime.now().toUtc());
-    setState(() {
-      _activeThreadId = remaining.isNotEmpty ? remaining.last.id : null;
+    _update(() {
+      _activeThreadId.value = remaining.isNotEmpty ? remaining.last.id : null;
     });
     _commit(next, immediate: true);
     _controller.showToast('Chat deleted');
@@ -1139,11 +1182,11 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _sendPrompt(String rawPrompt) async {
     final prompt = rawPrompt.trim();
-    final project = _project;
-    if (prompt.isEmpty || _aiBusy || project == null) return;
+    final project = _project.value;
+    if (prompt.isEmpty || _aiBusy.value || project == null) return;
     final now = DateTime.now().toUtc();
     final threads = List<ChatThread>.from(project.threads);
-    var index = threads.indexWhere((t) => t.id == _activeThreadId);
+    var index = threads.indexWhere((t) => t.id == _activeThreadId.value);
     ChatThread thread;
     if (index == -1) {
       thread = ChatThread(id: newId('chat'), title: _chatTitle(prompt), createdAt: now);
@@ -1156,12 +1199,12 @@ class _EditorPageState extends State<EditorPage> {
     thread = thread.copyWith(messages: [...thread.messages, userMessage]);
     threads[index] = thread;
     final updated = project.copyWith(threads: threads, updatedAt: now);
-    setState(() {
-      _project = updated;
-      _activeThreadId = thread.id;
-      _aiBusy = true;
-      _aiInput = '';
-      _saving = 'saving';
+    _update(() {
+      _project.value = updated;
+      _activeThreadId.value = thread.id;
+      _aiBusy.value = true;
+      _aiInput.value = '';
+      _saving.value = 'saving';
     });
     final input = web.document.getElementById('ai-input');
     if (input is web.HTMLTextAreaElement) input.value = '';
@@ -1170,16 +1213,20 @@ class _EditorPageState extends State<EditorPage> {
     _scrollChatSoon();
     Future.microtask(_syncThreadSelect);
 
-    final settings = _controller.settings;
-    final compileError = _compileResult != null && !_compileResult!.success ? _compileResult!.error : null;
-    final compileLog = _compileResult != null && !_compileResult!.success ? _compileResult!.log : null;
+    final settings = _controller.settings.value;
+    final compileError = _compileResult.value != null && !_compileResult.value!.success
+        ? _compileResult.value!.error
+        : null;
+    final compileLog = _compileResult.value != null && !_compileResult.value!.success
+        ? _compileResult.value!.log
+        : null;
     ChatMessage reply;
     if (settings.isAiConfigured) {
       try {
         final messages = buildAiMessages(
           thread,
           project: updated,
-          activeFile: _activeFile,
+          activeFile: _activeFile.value,
           compileError: compileError,
           compileLog: compileLog,
         );
@@ -1219,7 +1266,7 @@ class _EditorPageState extends State<EditorPage> {
       await Future<void>.delayed(const Duration(milliseconds: 240));
       final local = localAssistantReply(
         project: updated,
-        activeFile: _activeFile ?? updated.mainFile,
+        activeFile: _activeFile.value ?? updated.mainFile,
         prompt: prompt,
         compileError: compileError,
         compileLog: compileLog,
@@ -1234,7 +1281,7 @@ class _EditorPageState extends State<EditorPage> {
       );
     }
     if (!mounted) return;
-    final current = _project;
+    final current = _project.value;
     if (current != null) {
       final currentThreads = List<ChatThread>.from(current.threads);
       final threadIndex = currentThreads.indexWhere((t) => t.id == thread.id);
@@ -1242,10 +1289,10 @@ class _EditorPageState extends State<EditorPage> {
         final currentThread = currentThreads[threadIndex];
         currentThreads[threadIndex] = currentThread.copyWith(messages: [...currentThread.messages, reply]);
         final nextProject = current.copyWith(threads: currentThreads, updatedAt: DateTime.now().toUtc());
-        setState(() {
-          _project = nextProject;
-          _aiBusy = false;
-          _saving = 'saving';
+        _update(() {
+          _project.value = nextProject;
+          _aiBusy.value = false;
+          _saving.value = 'saving';
         });
         _scheduleSave();
         _scheduleBroadcast();
@@ -1253,18 +1300,18 @@ class _EditorPageState extends State<EditorPage> {
         return;
       }
     }
-    setState(() => _aiBusy = false);
+    _update(() => _aiBusy.value = false);
   }
 
   void _handleAiKeyDown(web.KeyboardEvent event) {
     if (event.key == 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      unawaited(_sendPrompt(_aiInput));
+      unawaited(_sendPrompt(_aiInput.value));
     }
   }
 
   void _applyProposal(String proposalId) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final result = applyProposal(project, proposalId);
     if (!result.ok) {
@@ -1277,7 +1324,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _undoProposal(String proposalId) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final result = undoProposal(project, proposalId);
     if (!result.ok) {
@@ -1290,7 +1337,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _dismissProposal(String proposalId) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return;
     final result = dismissProposal(project, proposalId);
     if (!result.ok) {
@@ -1302,13 +1349,13 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _fixWithAi() {
-    final compile = _compileResult;
+    final compile = _compileResult.value;
     if (compile == null || compile.success) return;
-    if (_aiBusy) {
+    if (_aiBusy.value) {
       _controller.showToast('Wait for the current assistant response to finish.');
       return;
     }
-    setState(() => _aiOpen = true);
+    _update(() => _aiOpen.value = true);
     final prompt = compile.error.trim().isEmpty
         ? 'Fix my compile error.'
         : 'Fix my compile error.\n${compile.error.trim()}';
@@ -1325,11 +1372,11 @@ class _EditorPageState extends State<EditorPage> {
       if (!mod || event.altKey) return;
       final key = event.key.toLowerCase();
       if (key == 's' && !event.shiftKey) {
-        if (_modal != null || _controller.settingsOpen) return;
+        if (_modal.value != null || _controller.settingsOpen.value) return;
         event.preventDefault();
         _createSnapshot();
       } else if (key == 'enter') {
-        if (_modal != null || _controller.settingsOpen) return;
+        if (_modal.value != null || _controller.settingsOpen.value) return;
         event.preventDefault();
         unawaited(_compile());
       }
@@ -1338,33 +1385,31 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _compile() async {
-    final project = _project;
-    if (project == null || _compiling) return;
+    final project = _project.value;
+    if (project == null || _compiling.value) return;
     final started = DateTime.now();
-    setState(() {
-      _compiling = true;
-      _compileResultDetail = 'Starting the TeX engine…';
-      _compileResultStarted = started;
-      _completion = null;
-      _symbolsOpen = false;
+    _update(() {
+      _compiling.value = true;
+      _compileResultDetail.value = 'Starting the TeX engine…';
+      _completion.value = null;
+      _symbolsOpen.value = false;
     });
     final outcome = await compileProject(
       project,
-      engine: _controller.settings.compileEngine,
+      engine: _controller.settings.value.compileEngine,
       onProgress: (stage, detail) {
         if (!mounted) return;
-        setState(() => _compileResultDetail = detail);
+        _update(() => _compileResultDetail.value = detail);
       },
     );
     if (!mounted) return;
     final elapsed = DateTime.now().difference(started);
-    final previousUrl = _compileResult?.pdfUrl;
-    setState(() {
-      _compiling = false;
-      _compileResult = outcome;
-      _compileResultDuration = elapsed;
-      if (outcome.success && _layout == 'editor') {
-        _layout = web.window.innerWidth < 860 ? 'preview' : 'split';
+    final previousUrl = _compileResult.value?.pdfUrl;
+    _update(() {
+      _compiling.value = false;
+      _compileResult.value = outcome;
+      if (outcome.success && _layout.value == 'editor') {
+        _layout.value = web.window.innerWidth < 860 ? 'preview' : 'split';
       }
     });
     if (outcome.success) {
@@ -1389,7 +1434,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _downloadPdf() {
-    final compile = _compileResult;
+    final compile = _compileResult.value;
     if (compile == null || !compile.success || compile.pdfUrl == null) return;
     downloadUrl(compile.pdfUrl!, '${slugify(_p.name)}.pdf');
   }
@@ -1400,19 +1445,19 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   Component build(BuildContext context) {
-    final project = _project;
+    final project = _project.value;
     if (project == null) return _missingProject();
     return div([
       _topbar(project),
       div(
         [
-          if (_sidebarOpen) _sidebar(project),
+          if (_sidebarOpen.value) _sidebar(project),
           _mainPane(project),
-          if (_aiOpen) _aiPanel(project),
+          if (_aiOpen.value) _aiPanel(project),
         ],
-        classes: ['editor-workspace', if (!_sidebarOpen) 'no-sidebar', if (!_aiOpen) 'no-ai'].join(' '),
+        classes: ['editor-workspace', if (!_sidebarOpen.value) 'no-sidebar', if (!_aiOpen.value) 'no-ai'].join(' '),
       ),
-      if (_modal != null) _modalContent(project),
+      if (_modal.value != null) _modalContent(project),
     ], classes: 'editor-page');
   }
 
@@ -1447,7 +1492,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Component _topbar(Project project) {
-    final settings = _controller.settings;
+    final settings = _controller.settings.value;
     return header([
       div([
         button(
@@ -1455,11 +1500,11 @@ class _EditorPageState extends State<EditorPage> {
           classes: 'icon-btn',
           attributes: {
             'type': 'button',
-            'aria-label': _sidebarOpen ? 'Hide sidebar' : 'Show sidebar',
+            'aria-label': _sidebarOpen.value ? 'Hide sidebar' : 'Show sidebar',
             'title': 'Toggle sidebar',
             'data-testid': 'toggle-sidebar',
           },
-          onClick: () => setState(() => _sidebarOpen = !_sidebarOpen),
+          onClick: () => _update(() => _sidebarOpen.value = !_sidebarOpen.value),
         ),
         Brand(onClick: _controller.openProjects),
         span([], classes: 'topbar-divider hide-sm'),
@@ -1474,10 +1519,10 @@ class _EditorPageState extends State<EditorPage> {
         ),
         span(
           [
-            Icon(_saving == 'error' ? 'alert' : 'circleCheck', size: 13),
-            Component.text(_saving == 'saving' ? 'Saving…' : (_saving == 'error' ? 'Not saved' : 'Saved')),
+            Icon(_saving.value == 'error' ? 'alert' : 'circleCheck', size: 13),
+            Component.text(_saving.value == 'saving' ? 'Saving…' : (_saving.value == 'error' ? 'Not saved' : 'Saved')),
           ],
-          classes: 'save-status save-${_saving == 'error' ? 'error' : _saving}',
+          classes: 'save-status save-${_saving.value == 'error' ? 'error' : _saving.value}',
           attributes: {'data-testid': 'save-status', 'aria-live': 'polite'},
         ),
       ], classes: 'editor-topbar-left'),
@@ -1513,22 +1558,22 @@ class _EditorPageState extends State<EditorPage> {
         ),
         button(
           [const Icon('sparkles', size: 15), Component.text('AI')],
-          classes: 'btn btn-sm ${_aiOpen ? 'btn-soft-violet' : 'btn-ghost'} hide-sm',
-          attributes: {'type': 'button', 'data-testid': 'toggle-ai', 'aria-pressed': '$_aiOpen'},
-          onClick: () => setState(() => _aiOpen = !_aiOpen),
+          classes: 'btn btn-sm ${_aiOpen.value ? 'btn-soft-violet' : 'btn-ghost'} hide-sm',
+          attributes: {'type': 'button', 'data-testid': 'toggle-ai', 'aria-pressed': '${_aiOpen.value}'},
+          onClick: () => _update(() => _aiOpen.value = !_aiOpen.value),
         ),
         button(
           [
-            if (_compiling)
+            if (_compiling.value)
               span([], classes: 'spinner spinner-sm', attributes: {'aria-hidden': 'true'})
             else
               const Icon('play', size: 14),
-            Component.text(_compiling ? 'Compiling…' : 'Compile'),
+            Component.text(_compiling.value ? 'Compiling…' : 'Compile'),
           ],
           classes: 'btn btn-primary btn-compile',
-          attributes: {'type': 'button', 'data-testid': 'compile-button', if (_compiling) 'disabled': 'disabled'},
+          attributes: {'type': 'button', 'data-testid': 'compile-button', if (_compiling.value) 'disabled': 'disabled'},
           onClick: () {
-            if (!_compiling) unawaited(_compile());
+            if (!_compiling.value) unawaited(_compile());
           },
         ),
       ], classes: 'editor-topbar-right'),
@@ -1536,7 +1581,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Component _presenceWidget() {
-    final peers = _peers.entries.toList();
+    final peers = _peers.value.entries.toList();
     final total = peers.length + 1;
     return div(
       [
@@ -1587,7 +1632,7 @@ class _EditorPageState extends State<EditorPage> {
             [const Icon('panelLeft', size: 15)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {'type': 'button', 'aria-label': 'Collapse sidebar', 'data-testid': 'collapse-sidebar'},
-            onClick: () => setState(() => _sidebarOpen = false),
+            onClick: () => _update(() => _sidebarOpen.value = false),
           ),
         ], classes: 'sidebar-top'),
         div(
@@ -1599,24 +1644,24 @@ class _EditorPageState extends State<EditorPage> {
                   span([Component.text(tabs[i].label)], classes: 'sidebar-tab-label'),
                   if (tabs[i].badge > 0) span([Component.text('${tabs[i].badge}')], classes: 'tab-badge'),
                 ],
-                classes: 'sidebar-tab ${_sidebarTab == i ? 'active' : ''}',
+                classes: 'sidebar-tab ${_sidebarTab.value == i ? 'active' : ''}',
                 attributes: {
                   'type': 'button',
                   'role': 'tab',
-                  'aria-selected': '${_sidebarTab == i}',
+                  'aria-selected': '${_sidebarTab.value == i}',
                   'data-testid': tabs[i].testId,
                 },
-                onClick: () => setState(() => _sidebarTab = i),
+                onClick: () => _update(() => _sidebarTab.value = i),
               ),
           ],
           classes: 'sidebar-tabs',
           attributes: {'role': 'tablist', 'aria-label': 'Project panels'},
         ),
         div([
-          if (_sidebarTab == 0) _filesPanel(project),
-          if (_sidebarTab == 1) _outlinePanel(project),
-          if (_sidebarTab == 2) _sourcesPanel(project),
-          if (_sidebarTab == 3) _commentsPanel(project),
+          if (_sidebarTab.value == 0) _filesPanel(project),
+          if (_sidebarTab.value == 1) _outlinePanel(project),
+          if (_sidebarTab.value == 2) _sourcesPanel(project),
+          if (_sidebarTab.value == 3) _commentsPanel(project),
         ], classes: 'sidebar-content'),
       ],
       classes: 'sidebar',
@@ -1639,7 +1684,7 @@ class _EditorPageState extends State<EditorPage> {
         );
       }
       lastDir = dir;
-      final isActive = file.path == _activeFile;
+      final isActive = file.path == _activeFile.value;
       rows.add(
         div(
           [
@@ -1828,7 +1873,7 @@ class _EditorPageState extends State<EditorPage> {
             'autocomplete': 'off',
             'spellcheck': 'false',
           },
-          onInput: (value) => _litQuery = value,
+          onInput: (value) => _litQuery.value = value,
           events: {
             'keydown': (event) {
               if ((event as web.KeyboardEvent).key == 'Enter') {
@@ -1839,37 +1884,42 @@ class _EditorPageState extends State<EditorPage> {
           },
         ),
         button(
-          [Component.text(_litLoading ? 'Searching…' : 'Search')],
+          [Component.text(_litLoading.value ? 'Searching…' : 'Search')],
           classes: 'btn btn-primary btn-sm',
-          attributes: {'type': 'button', 'data-testid': 'lit-search-button', if (_litLoading) 'disabled': 'disabled'},
+          attributes: {
+            'type': 'button',
+            'data-testid': 'lit-search-button',
+            if (_litLoading.value) 'disabled': 'disabled',
+          },
           onClick: () {
-            if (!_litLoading) unawaited(_searchLiterature());
+            if (!_litLoading.value) unawaited(_searchLiterature());
           },
         ),
       ], classes: 'lit-search'),
-      if (_litError.isNotEmpty)
+      if (_litError.value.isNotEmpty)
         div(
           [
             const Icon('alert', size: 15),
-            Component.text(_litError),
+            Component.text(_litError.value),
           ],
           classes: 'inline-error',
           attributes: {'role': 'alert', 'data-testid': 'lit-error'},
         ),
-      if (_litLoading)
+      if (_litLoading.value)
         div([
           span([], classes: 'spinner spinner-sm'),
           Component.text('Searching OpenAlex and Crossref…'),
         ], classes: 'panel-loading'),
-      if (_litNotice.isNotEmpty && !_litLoading) p([Component.text(_litNotice)], classes: 'lit-notice'),
-      if (_litResults.isNotEmpty && !_litLoading) ...[
+      if (_litNotice.value.isNotEmpty && !_litLoading.value)
+        p([Component.text(_litNotice.value)], classes: 'lit-notice'),
+      if (_litResults.value.isNotEmpty && !_litLoading.value) ...[
         div([
-          Component.text('${_litResults.length} results from $_litSource'),
+          Component.text('${_litResults.value.length} results from ${_litSource.value}'),
         ], classes: 'lit-source'),
         div([
-          for (final paper in _litResults) _litResultCard(project, paper),
+          for (final paper in _litResults.value) _litResultCard(project, paper),
         ], classes: 'lit-results'),
-      ] else if (_litSearched && !_litLoading && _litError.isEmpty && _litResults.isEmpty)
+      ] else if (_litSearched.value && !_litLoading.value && _litError.value.isEmpty && _litResults.value.isEmpty)
         div([
           const Icon('search', size: 22),
           Component.text('No papers matched that search. Try fewer or broader keywords.'),
@@ -1990,13 +2040,15 @@ class _EditorPageState extends State<EditorPage> {
       p([
         Component.text('Select text in the editor, then add a note. Notes sync across open tabs with the project.'),
       ], classes: 'panel-caption'),
-      if (_commentComposing)
+      if (_commentComposing.value)
         div(
           [
-            if (_commentQuote.isNotEmpty)
+            if (_commentQuote.value.isNotEmpty)
               div([
-                span([Component.text('${_commentTargetFile.baseName}:$_commentLine')], classes: 'comment-quote-line'),
-                Component.text(_commentQuote),
+                span([
+                  Component.text('${_commentTargetFile.value.baseName}:${_commentLine.value}'),
+                ], classes: 'comment-quote-line'),
+                Component.text(_commentQuote.value),
               ], classes: 'comment-quote'),
             textarea(
               [],
@@ -2005,17 +2057,17 @@ class _EditorPageState extends State<EditorPage> {
               rows: 3,
               placeholder: 'Write a comment for your co-authors…',
               attributes: {'aria-label': 'Comment text', 'data-testid': 'comment-body-input'},
-              onInput: (value) => _commentBody = value,
+              onInput: (value) => _commentBody.value = value,
             ),
             div([
               button(
                 [Component.text('Cancel')],
                 classes: 'btn btn-ghost btn-xs',
                 attributes: {'type': 'button', 'data-testid': 'comment-cancel'},
-                onClick: () => setState(() {
-                  _commentComposing = false;
-                  _commentBody = '';
-                  _commentQuote = '';
+                onClick: () => _update(() {
+                  _commentComposing.value = false;
+                  _commentBody.value = '';
+                  _commentQuote.value = '';
                 }),
               ),
               button(
@@ -2029,7 +2081,7 @@ class _EditorPageState extends State<EditorPage> {
           classes: 'comment-composer',
           attributes: {'data-testid': 'comment-composer'},
         ),
-      if (comments.isEmpty && !_commentComposing)
+      if (comments.isEmpty && !_commentComposing.value)
         div([
           const Icon('message', size: 22),
           Component.text('No review notes yet. Leave feedback on a sentence or an equation.'),
@@ -2125,14 +2177,14 @@ class _EditorPageState extends State<EditorPage> {
         _binaryPane(file)
       else
         div([
-          if (_layout != 'preview') _editorPane(file),
-          if (_layout != 'editor') _previewPane(),
-        ], classes: 'doc-body layout-$_layout'),
+          if (_layout.value != 'preview') _editorPane(file),
+          if (_layout.value != 'editor') _previewPane(),
+        ], classes: 'doc-body layout-${_layout.value}'),
     ], classes: 'editor-main');
   }
 
   Component _layoutButton(String value, String label, String icon) {
-    final active = _layout == value;
+    final active = _layout.value == value;
     return button(
       [
         Icon(icon, size: 14),
@@ -2140,7 +2192,7 @@ class _EditorPageState extends State<EditorPage> {
       ],
       classes: 'layout-btn ${active ? 'active' : ''}',
       attributes: {'type': 'button', 'aria-pressed': '$active', 'data-testid': 'layout-$value', 'title': '$label view'},
-      onClick: () => setState(() => _layout = value),
+      onClick: () => _update(() => _layout.value = value),
     );
   }
 
@@ -2182,7 +2234,7 @@ class _EditorPageState extends State<EditorPage> {
           '∑',
           'Insert symbol or snippet',
           'symbols-button',
-          () => setState(() => _symbolsOpen = !_symbolsOpen),
+          () => _update(() => _symbolsOpen.value = !_symbolsOpen.value),
         ),
         _toolButton('@', 'Insert citation', 'toolbar-cite', () => _openModal('citations')),
         button(
@@ -2260,8 +2312,8 @@ class _EditorPageState extends State<EditorPage> {
               },
             ),
           ], classes: 'code-area'),
-          if (_symbolsOpen) _symbolsPopover(),
-          if (_completion != null) _completionMenu(),
+          if (_symbolsOpen.value) _symbolsPopover(),
+          if (_completion.value != null) _completionMenu(),
         ], classes: 'code-editor'),
       ],
       classes: 'editor-pane',
@@ -2270,13 +2322,13 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Component _completionMenu() {
-    final context = _completion!;
+    final context = _completion.value!;
     final kindLabel = switch (context.kind) {
       CompletionKind.command => 'LaTeX commands',
       CompletionKind.citation => 'Citations',
       CompletionKind.reference => 'Labels',
     };
-    final index = _completionIndex.clamp(0, context.items.length - 1);
+    final index = _completionIndex.value.clamp(0, context.items.length - 1);
     return div(
       [
         div([
@@ -2316,7 +2368,7 @@ class _EditorPageState extends State<EditorPage> {
             [const Icon('close', size: 14)],
             classes: 'icon-btn icon-btn-sm',
             attributes: {'type': 'button', 'aria-label': 'Close snippet palette', 'data-testid': 'symbols-close'},
-            onClick: () => setState(() => _symbolsOpen = false),
+            onClick: () => _update(() => _symbolsOpen.value = false),
           ),
         ], classes: 'symbol-head'),
         for (final group in snippetGroups)
@@ -2339,11 +2391,13 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Component _previewPane() {
-    final compile = _compileResult;
-    final status = _compiling
+    final compile = _compileResult.value;
+    final status = _compiling.value
         ? 'Compiling'
         : (compile == null ? 'Not compiled' : (compile.success ? 'Ready' : 'Error'));
-    final statusClass = _compiling ? 'compiling' : (compile == null ? 'idle' : (compile.success ? 'ready' : 'error'));
+    final statusClass = _compiling.value
+        ? 'compiling'
+        : (compile == null ? 'idle' : (compile.success ? 'ready' : 'error'));
     return section(
       [
         div([
@@ -2375,7 +2429,7 @@ class _EditorPageState extends State<EditorPage> {
           ], classes: 'preview-actions'),
         ], classes: 'preview-header'),
         div([
-          if (_compiling)
+          if (_compiling.value)
             div(
               [
                 div([
@@ -2391,7 +2445,11 @@ class _EditorPageState extends State<EditorPage> {
                   span([], classes: 'spinner'),
                   h3([Component.text('Compiling your paper…')]),
                   p(
-                    [Component.text(_compileResultDetail.isEmpty ? 'Starting the TeX engine…' : _compileResultDetail)],
+                    [
+                      Component.text(
+                        _compileResultDetail.value.isEmpty ? 'Starting the TeX engine…' : _compileResultDetail.value,
+                      ),
+                    ],
                     attributes: {'data-testid': 'compile-detail'},
                   ),
                   span([
@@ -2418,7 +2476,7 @@ class _EditorPageState extends State<EditorPage> {
                 classes: 'btn btn-primary',
                 attributes: {'type': 'button', 'data-testid': 'compile-empty-button'},
                 onClick: () {
-                  if (!_compiling) unawaited(_compile());
+                  if (!_compiling.value) unawaited(_compile());
                 },
               ),
               span([Component.text('or press Ctrl/⌘ + Enter')], classes: 'kbd-hint'),
@@ -2451,7 +2509,7 @@ class _EditorPageState extends State<EditorPage> {
                       classes: 'btn btn-outline',
                       attributes: {'type': 'button', 'data-testid': 'retry-compile'},
                       onClick: () {
-                        if (!_compiling) unawaited(_compile());
+                        if (!_compiling.value) unawaited(_compile());
                       },
                     ),
                   ], classes: 'error-actions'),
@@ -2508,10 +2566,10 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   Component _aiPanel(Project project) {
-    final settings = _controller.settings;
+    final settings = _controller.settings.value;
     final configured = settings.isAiConfigured;
     final threads = project.threads.reversed.toList();
-    final activeThread = project.thread(_activeThreadId);
+    final activeThread = project.thread(_activeThreadId.value);
     final messages = activeThread?.messages ?? const <ChatMessage>[];
     final words = countProjectWords(project);
     return aside(
@@ -2549,7 +2607,7 @@ class _EditorPageState extends State<EditorPage> {
               'title': 'Close assistant',
               'data-testid': 'ai-close',
             },
-            onClick: () => setState(() => _aiOpen = false),
+            onClick: () => _update(() => _aiOpen.value = false),
           ),
         ], classes: 'ai-head'),
         if (threads.isNotEmpty)
@@ -2557,9 +2615,13 @@ class _EditorPageState extends State<EditorPage> {
             const Icon('message', size: 14),
             select(
               [
-                option([Component.text('New chat')], value: '', selected: _activeThreadId == null),
+                option([Component.text('New chat')], value: '', selected: _activeThreadId.value == null),
                 for (final thread in threads)
-                  option([Component.text(thread.title)], value: thread.id, selected: thread.id == _activeThreadId),
+                  option(
+                    [Component.text(thread.title)],
+                    value: thread.id,
+                    selected: thread.id == _activeThreadId.value,
+                  ),
               ],
               classes: 'ai-thread-select',
               id: 'ai-thread-select',
@@ -2585,11 +2647,11 @@ class _EditorPageState extends State<EditorPage> {
           ], classes: 'ai-thread-bar'),
         div(
           [
-            if (messages.isEmpty && !_aiBusy)
+            if (messages.isEmpty && !_aiBusy.value)
               _aiOnboarding()
             else ...[
               for (final message in messages) _messageBubble(message, settings),
-              if (_aiBusy)
+              if (_aiBusy.value)
                 div(
                   [
                     div([const Icon('sparkles', size: 14)], classes: 'msg-avatar'),
@@ -2627,7 +2689,7 @@ class _EditorPageState extends State<EditorPage> {
               rows: 2,
               placeholder: 'Ask about your paper, or paste an error…',
               attributes: {'aria-label': 'Message the AI assistant', 'data-testid': 'ai-input'},
-              onInput: (value) => setState(() => _aiInput = value),
+              onInput: (value) => _update(() => _aiInput.value = value),
               events: {
                 'keydown': (event) => _handleAiKeyDown(event as web.KeyboardEvent),
               },
@@ -2642,10 +2704,10 @@ class _EditorPageState extends State<EditorPage> {
                   'type': 'button',
                   'aria-label': 'Send message',
                   'data-testid': 'ai-send',
-                  if (_aiInput.trim().isEmpty || _aiBusy) 'disabled': 'disabled',
+                  if (_aiInput.value.trim().isEmpty || _aiBusy.value) 'disabled': 'disabled',
                 },
                 onClick: () {
-                  unawaited(_sendPrompt(_aiInput));
+                  unawaited(_sendPrompt(_aiInput.value));
                 },
               ),
             ], classes: 'ai-input-actions'),
@@ -2654,7 +2716,7 @@ class _EditorPageState extends State<EditorPage> {
             button(
               [
                 const Icon('settings', size: 13),
-                Component.text('Connect an OpenAI-compatible model for free-form drafting'),
+                Component.text('Connect OpenCode Go, ChatGPT, or Claude for free-form drafting'),
               ],
               classes: 'ai-connect',
               attributes: {'type': 'button', 'data-testid': 'ai-connect'},
@@ -2815,7 +2877,7 @@ class _EditorPageState extends State<EditorPage> {
   // ---------------------------------------------------------------------------
 
   Component _modalContent(Project project) {
-    switch (_modal) {
+    switch (_modal.value) {
       case 'renameProject':
         return _textPromptModal(
           title: 'Rename project',
@@ -2854,7 +2916,7 @@ class _EditorPageState extends State<EditorPage> {
           onSubmit: _submitRenameFile,
         );
       case 'deleteFile':
-        final target = _fileTarget ?? '';
+        final target = _fileTarget.value ?? '';
         final isMain = project.mainFile == target;
         return ModalShell(
           title: 'Delete file?',
@@ -2862,11 +2924,11 @@ class _EditorPageState extends State<EditorPage> {
           size: 'sm',
           testId: 'delete-file-modal',
           children: [
-            if (_modalError.isNotEmpty)
+            if (_modalError.value.isNotEmpty)
               div(
                 [
                   const Icon('alert', size: 16),
-                  Component.text(_modalError),
+                  Component.text(_modalError.value),
                 ],
                 classes: 'inline-error',
                 attributes: {'role': 'alert', 'data-testid': 'modal-error'},
@@ -2924,11 +2986,11 @@ class _EditorPageState extends State<EditorPage> {
       size: 'sm',
       testId: testId,
       children: [
-        if (_modalError.isNotEmpty)
+        if (_modalError.value.isNotEmpty)
           div(
             [
               const Icon('alert', size: 16),
-              Component.text(_modalError),
+              Component.text(_modalError.value),
             ],
             classes: 'inline-error',
             attributes: {'role': 'alert', 'data-testid': 'modal-error'},
@@ -2940,14 +3002,14 @@ class _EditorPageState extends State<EditorPage> {
             type: InputType.text,
             id: 'modal-text-input',
             attributes: {
-              'value': _modalInput,
+              'value': _modalInput.value,
               'placeholder': placeholder,
               'autocomplete': 'off',
               'spellcheck': 'false',
               'data-testid': inputTestId,
               'autofocus': 'autofocus',
             },
-            onInput: (value) => _modalInput = value,
+            onInput: (value) => _modalInput.value = value,
             events: {
               'keydown': (event) {
                 final key = (event as web.KeyboardEvent).key;
@@ -3045,8 +3107,8 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Component _shareModal() {
-    final project = _project!;
-    final tooLong = _shareLinkLength > 12000;
+    final project = _project.value!;
+    final tooLong = _shareLinkLength.value > 20000;
     return ModalShell(
       title: 'Share this project',
       onClose: _closeModal,
@@ -3066,7 +3128,7 @@ class _EditorPageState extends State<EditorPage> {
               type: InputType.text,
               id: 'share-link-input',
               attributes: {
-                'value': _shareLink,
+                'value': _shareLink.value,
                 'readonly': 'readonly',
                 'aria-label': 'Snapshot share link',
                 'data-testid': 'share-link',
@@ -3096,8 +3158,8 @@ class _EditorPageState extends State<EditorPage> {
             [
               Component.text(
                 tooLong
-                    ? 'This link is ${_shareLinkLength} characters — some chat apps truncate long URLs. If it gets cut off, export a .zip from the dashboard instead.'
-                    : '${_shareLinkLength} characters · only share with people you trust; links contain your source.',
+                    ? 'This link is ${_shareLinkLength.value} characters — some chat apps truncate long URLs. If it gets cut off, export a .zip from the dashboard instead.'
+                    : '${_shareLinkLength.value} characters · only share with people you trust; links contain your source.',
               ),
             ],
             classes: 'field-hint ${tooLong ? 'field-hint-warn' : ''}',
@@ -3144,9 +3206,9 @@ class _EditorPageState extends State<EditorPage> {
               attributes: {'type': 'button', 'data-testid': 'citation-open-sources'},
               onClick: () {
                 _closeModal();
-                setState(() {
-                  _sidebarOpen = true;
-                  _sidebarTab = 2;
+                _update(() {
+                  _sidebarOpen.value = true;
+                  _sidebarTab.value = 2;
                 });
               },
             ),

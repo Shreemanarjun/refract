@@ -1,21 +1,30 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="scaffolded-by" content="https://github.com/schultek/jaspr">
-
-        <title>refract</title>
-
-        <!-- Loads the generated CSS file. -->
-        <!-- This contains all @css declarations from your components. -->
-        <link rel="stylesheet" href="main.css">
-
-        <!-- Loads and runs the compiled 'main.client.dart' file. -->
-        <!-- Can be changed to any other '.client.dart' file inside /lib. -->
-        <script defer src="main.client.dart.js"></script>
-    </head>
-    <body>
-        <!-- Your app component will be inserted here. -->
-    </body>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Refract is an open-source, AI-native LaTeX workspace: a real TeX Live compiler in your browser, full-project AI with OpenCode Go, ChatGPT and Claude, literature search, version history and shareable projects." />
+    <meta name="theme-color" content="#f6f2ea" />
+    <meta property="og:title" content="Refract — Science writing, refracted through AI" />
+    <meta property="og:description" content="The open-source successor to Prism. Write LaTeX, compile locally, and review AI suggestions with OpenCode Go, ChatGPT or Claude." />
+    <meta property="og:type" content="website" />
+    <title>Refract — AI-native LaTeX workspace</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <div id="boot-splash" class="boot-splash" role="status" aria-live="polite">
+      <div class="boot-mark" aria-hidden="true"></div>
+      <p>Refracting your workspace…</p>
+    </div>
+    <script defer src="compiler/bridge.js"></script>
+    <script defer src="main.client.dart.js"></script>
+  </body>
 </html>

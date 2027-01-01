@@ -1,30 +1,22 @@
-# Files and directories created by pub.
-**/doc/api/
+# Dart / Jaspr
 .dart_tool/
 .packages
+build/
+pubspec_overrides.yaml
 
-# Conventional directory for build output.
-/build/
+# Node / compiler bridge tooling
+node_modules/
+tool/compiler/node_modules/
 
-# Miscellaneous
-*.class
+# Netlify
+.netlify/
+netlify/state.json
+
+# Local
+.env
+.env.*
+public
 *.log
-*.pyc
-*.swp
 .DS_Store
-.atom/
-.buildlog/
-.history
-.svn/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
 .idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+.vscode/

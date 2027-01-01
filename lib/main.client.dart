@@ -1,14 +1,9 @@
-/// The entrypoint for the **client** app.
-///
-/// This file is compiled to javascript and executed on the client when loading the page.
-library;
-
-// Client-specific Jaspr import.
 import 'package:jaspr/client.dart';
-// Imports the [App] component.
+import 'package:web/web.dart' as web;
+
 import 'app.dart';
 
 void main() {
-  // Attaches the [App] component to the <body> of the page.
-  runApp(App());
+  runApp(const App());
+  web.document.getElementById('boot-splash')?.remove();
 }

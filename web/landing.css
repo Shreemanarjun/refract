@@ -18,13 +18,13 @@
   /* Prism spectrum */
   --landing-spectrum: linear-gradient(90deg, var(--violet), var(--coral) 34%, var(--amber) 66%, var(--teal));
 
-  /* Accent inks: mix each spectrum color with the theme ink so it stays
-     legible on paper in light mode and on dark surfaces in dark mode. */
-  --landing-violet-ink: color-mix(in srgb, var(--violet) 74%, var(--ink));
-  --landing-coral-ink: color-mix(in srgb, var(--coral) 76%, var(--ink));
-  --landing-amber-ink: color-mix(in srgb, var(--amber) 62%, var(--ink));
-  --landing-teal-ink: color-mix(in srgb, var(--teal) 72%, var(--ink));
-  --landing-rose-ink: color-mix(in srgb, var(--rose) 74%, var(--ink));
+  /* Accent inks: prefer the theme's accessible accent-ink tokens when app.css
+     provides them, and fall back to a mix with the theme ink otherwise. */
+  --landing-violet-ink: var(--violet-ink, color-mix(in srgb, var(--violet) 74%, var(--ink)));
+  --landing-coral-ink: var(--coral-ink, color-mix(in srgb, var(--coral) 76%, var(--ink)));
+  --landing-amber-ink: var(--amber-ink, color-mix(in srgb, var(--amber) 62%, var(--ink)));
+  --landing-teal-ink: var(--teal-ink, color-mix(in srgb, var(--teal) 72%, var(--ink)));
+  --landing-rose-ink: var(--rose-ink, color-mix(in srgb, var(--rose) 74%, var(--ink)));
 
   /* Paper objects (document previews) stay warm white in both themes. */
   --landing-sheet-bg: #fbf7ef;
@@ -53,9 +53,9 @@
   box-sizing: border-box;
 }
 
-.landing button {
+/* Zero-specificity reset so button classes below always win. */
+.landing :where(button) {
   font-family: inherit;
-  color: inherit;
 }
 
 .landing ::selection {
@@ -638,7 +638,7 @@
 
 .landing-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.02fr);
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
   align-items: center;
   gap: clamp(32px, 4.5vw, 64px);
 }
@@ -751,12 +751,12 @@
 .landing-trust {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 8px 16px;
   margin: 26px 0 0;
   padding: 0;
   list-style: none;
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
@@ -2796,6 +2796,12 @@
   background: var(--ink);
   color: var(--paper);
   transform: rotate(90deg);
+}
+
+/* Keep the open-state icon legible while the pointer rests on its trigger. */
+.landing-faq-item-open .landing-faq-trigger:hover .landing-faq-mark {
+  border-color: var(--ink);
+  color: var(--paper);
 }
 
 .landing-faq-panel {

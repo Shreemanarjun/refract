@@ -8,6 +8,7 @@ import 'pages/landing_page.dart';
 import 'pages/projects_page.dart';
 import 'pages/share_page.dart';
 import 'state/app_controller.dart';
+import 'state/signal_state.dart';
 
 class App extends StatefulComponent {
   const App({super.key});
@@ -16,41 +17,43 @@ class App extends StatefulComponent {
   State<App> createState() => _AppState();
 }
 
-class _AppState extends State<App> {
-  late final AppController _controller;
+class _AppState extends SignalState<App> {
+  final AppController _controller = AppController();
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AppController()..init();
-    _controller.addListener(_onControllerChanged);
-  }
-
-  void _onControllerChanged() {
-    if (mounted) setState(() {});
+  void initSignalState() {
+    _controller.init();
   }
 
   @override
-  void dispose() {
-    _controller.removeListener(_onControllerChanged);
+  void trackSignals() {
+    _controller.route.value;
+    _controller.settings.value;
+    _controller.settingsOpen.value;
+    _controller.toast.value;
+    _controller.hasProjects.value;
+  }
+
+  @override
+  void disposeSignalState() {
     _controller.dispose();
-    super.dispose();
   }
 
   @override
   Component build(BuildContext context) {
     final controller = _controller;
-    final route = controller.route;
+    final route = controller.route.value;
+    final settings = controller.settings.value;
     Component page;
     switch (route.page) {
       case 'landing':
         page = LandingPage(
-          isDark: controller.settings.isDark,
-          hasProjects: controller.projects.isNotEmpty,
+          isDark: settings.isDark,
+          hasProjects: controller.hasProjects.value,
           onOpenWorkspace: controller.openProjects,
           onOpenTemplates: controller.openProjects,
           onToggleTheme: () => controller.updateSettings(
-            controller.settings.copyWith(theme: controller.settings.isDark ? 'light' : 'dark'),
+            settings.copyWith(theme: settings.isDark ? 'light' : 'dark'),
           ),
         );
       case 'projects':
@@ -70,8 +73,8 @@ class _AppState extends State<App> {
     }
     return div(classes: 'app-shell', [
       page,
-      if (controller.settingsOpen) SettingsModal(controller: controller),
-      if (controller.toast != null) _toast(controller, controller.toast!),
+      if (controller.settingsOpen.value) SettingsModal(controller: controller),
+      if (controller.toast.value != null) _toast(controller, controller.toast.value!),
     ]);
   }
 
@@ -81,18 +84,26 @@ class _AppState extends State<App> {
       'success' => 'circleCheck',
       _ => 'info',
     };
-    return div(classes: 'toast-host', attributes: {'aria-live': 'polite'}, [
-      div(classes: 'toast toast-${toast.kind}', attributes: {'role': 'status', 'data-testid': 'toast'}, [
-        Icon(icon, size: 16),
-        span(classes: 'toast-text', [Component.text(toast.message)]),
-        button(
-          classes: 'toast-close',
-          attributes: {'type': 'button', 'aria-label': 'Dismiss notification'},
-          onClick: controller.dismissToast,
-          [const Icon('close', size: 14)],
+    return div(
+      classes: 'toast-host',
+      attributes: {'aria-live': 'polite'},
+      [
+        div(
+          classes: 'toast toast-${toast.kind}',
+          attributes: {'role': 'status', 'data-testid': 'toast'},
+          [
+            Icon(icon, size: 16),
+            span(classes: 'toast-text', [Component.text(toast.message)]),
+            button(
+              classes: 'toast-close',
+              attributes: {'type': 'button', 'aria-label': 'Dismiss notification'},
+              onClick: controller.dismissToast,
+              [const Icon('close', size: 14)],
+            ),
+          ],
         ),
-      ]),
-    ]);
+      ],
+    );
   }
 }
 
