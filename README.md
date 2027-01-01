@@ -7,6 +7,22 @@
 [![CI](https://github.com/Shreemanarjun/refract/actions/workflows/ci.yml/badge.svg)](https://github.com/Shreemanarjun/refract/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5b4bf5.svg)](LICENSE)
 
+![Refract landing page](docs/screenshots/landing.png)
+
+## Screenshots
+
+| In-browser LaTeX + live PDF preview | Dark mode |
+| --- | --- |
+| ![Refract editor with compiled PDF preview](docs/screenshots/editor-compiled.png) | ![Refract editor in dark mode](docs/screenshots/editor-dark.png) |
+
+| AI edit proposals with diff review | Literature search → BibTeX (OpenAlex) |
+| --- | --- |
+| ![Refract AI assistant showing a proposed diff alongside the compiled PDF](docs/screenshots/editor-ai-proposal.png) | ![Refract Sources tab searching OpenAlex alongside the editor and PDF](docs/screenshots/sources.png) |
+
+| Workspace dashboard & templates | AI provider & engine settings |
+| --- | --- |
+| ![Refract projects dashboard and templates](docs/screenshots/projects.png) | ![Refract settings modal with OpenCode Go, ChatGPT, and Claude](docs/screenshots/settings.png) |
+
 ## What it does
 
 - **Real LaTeX, compiled in your browser.** TeX Live 2026 runs in a Web Worker through [Siglum](https://siglum.org) (MIT). `pdfLaTeX`, `XeLaTeX`, BibTeX, uploaded figures, and an on-demand package fallback all happen locally — no build queue, no manuscript upload. Auto compatibility adapts XeLaTeX-only font/babel setup, injects Latin Modern for T1/textcomp/elsarticle documents, substitutes Latin Modern for font packages missing from the browser bundle (mathptmx, newtx, helvet, mathpazo, …), and maps default itemize bullets. When a document still cannot compile, the error card shows a **How to fix it** diagnosis with concrete steps (for example minted → listings, biblatex → BibTeX, Beamer → article).
