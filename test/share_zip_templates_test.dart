@@ -432,6 +432,18 @@ void main() {
         run(403, '{"error":{"message":"subscription"}}', provider: 'opencode-go'),
         throwsA(predicate((e) => '$e'.contains('Go subscription'))),
       );
+      await expectLater(
+        run(500, '{"code":"server_error","message":"Server Error"}', provider: 'opencode-go'),
+        throwsA(
+          predicate((e) => '$e'.contains('OpenCode Go had a server error (500)') && '$e'.contains('click Retry')),
+        ),
+      );
+      await expectLater(
+        run(503, 'temporarily unavailable', provider: 'opencode-go'),
+        throwsA(
+          predicate((e) => '$e'.contains('OpenCode Go had a server error (503)') && '$e'.contains('try another model')),
+        ),
+      );
       await expectLater(run(500, 'server exploded'), throwsA(predicate((e) => '$e'.contains('request failed (500)'))));
       await expectLater(run(200, 'not json'), throwsA(predicate((e) => '$e'.contains('not JSON'))));
       await expectLater(

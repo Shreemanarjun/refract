@@ -4363,9 +4363,11 @@
       initPromise = (async () => {
         emit({ type: "progress", stage: "engine", detail: "Verifying the TeX Live runtime" });
         const runtime = await resolveRuntime();
+        const build = typeof window.REFRACT_BUILD === "string" ? window.REFRACT_BUILD : "";
+        const workerFile = build ? `compiler/worker.js?v=${encodeURIComponent(build)}` : "compiler/worker.js";
         const instance = new SiglumCompiler({
           ...runtime,
-          workerUrl: new URL("compiler/worker.js", document.baseURI).href,
+          workerUrl: new URL(workerFile, document.baseURI).href,
           maxRetries: 4,
           enableLazyFS: false,
           onProgress: (stage, detail) => emit({ type: "progress", stage, detail }),

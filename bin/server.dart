@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:refract/server/opencode_proxy.dart';
+import 'package:refract/server/static_site.dart';
 
 /// Directory holding the built Jaspr client.
 ///
@@ -27,7 +28,10 @@ class RefractRouter extends Router {
 
   @override
   void register() {
-    Route.staticFiles('/', staticDir);
+    // Unhashed Jaspr filenames (main.client.dart.js, app.css) must revalidate
+    // on every use; otherwise Cloudflare's default JS/CSS TTL serves stale
+    // clients for up to four hours after a deploy.
+    Route.staticFiles('/', staticDir, maxAge: Duration.zero);
     Route.get('/', (DoxRequest req) => _index());
     Route.get('/index.html', (DoxRequest req) => _index());
     Route.get('/healthz', (DoxRequest req) {
@@ -43,8 +47,10 @@ class RefractRouter extends Router {
   }
 }
 
+final String buildId = computeBuildId(staticDir);
+
 Future<DoxResponse> _index() async {
-  final html = await File('$staticDir/index.html').readAsString();
+  final html = versionIndexHtml(await File('$staticDir/index.html').readAsString(), buildId);
   return DoxResponse(html).header('content-type', 'text/html; charset=utf-8').header('cache-control', 'no-cache');
 }
 

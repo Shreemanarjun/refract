@@ -100,7 +100,7 @@ Sampling parameters (`temperature`) are omitted for compatibility with reasoning
 
 **Auto-apply:** when `AppSettings.autoApplyAiEdits` is on (AI panel checkbox), valid AI proposals are written to the live project immediately after a single Undo snapshot; otherwise each proposal waits for Apply/Dismiss.
 
-**Failure retry:** provider/network errors become an error bubble with a **Retry** button. Retrying removes the failed bubble, looks up the preceding user prompt in that thread, and re-runs the request with the current settings (so a fixed key/base URL takes effect immediately) without duplicating the user's message.
+**Failure retry:** provider/network errors become an error bubble with a **Retry** button. Retrying removes the failed bubble, looks up the preceding user prompt in that thread, and re-runs the request with the current settings (so a fixed key/base URL takes effect immediately) without duplicating the user's message. OpenCode Go 5xx responses (the gateway's `{"code":"server_error","message":"Server Error"}`, observed intermittently from the upstream) map to an explanatory message pointing at Retry or trying another model.
 
 ### OpenCode Go proxy (Dart / Dox)
 
@@ -114,6 +114,7 @@ OpenCode Go does not answer browser CORS preflights and requires a stable `x-ope
   - relays upstream status/body/content-type with `Cache-Control: no-store`; maps timeouts/network failures to 502 JSON.
 - `bin/server.dart` — Dox app with `RefractRouter`: `Route.staticFiles('/', staticDir)`, `GET /` + `/index.html` (no-cache), `GET /healthz`, and `POST /api/ai/opencode-go` (other methods → 405 JSON with `Allow: POST`). Memory cache, single isolate, random 32-char `APP_KEY` per boot (or `APP_KEY` env). Static directory resolves `REFRACT_STATIC_DIR` → `public/` → `build/jaspr/`. Dox rejects path traversal in static routes.
 - The Docker build runs `jaspr build`, copies the client to `public/`, runs `dox build` (which wipes `build/` and emits `build/bundle` with the native server plus TLS/HTTP/conversion assets), and copies `public/` beside the bundle.
+- **Cache busting:** Jaspr filenames are not content-hashed (`main.client.dart.js`, `app.css`, `compiler/worker.js`), so Cloudflare's default JS/CSS edge TTL once served stale clients for hours after a deploy. `bin/server.dart` now serves static files with `Cache-Control: public, max-age=0` (ETag/Last-Modified revalidation), computes a build id from static asset stats, appends `?v=<buildId>` to local JS/CSS URLs in `index.html`, and exposes `window.REFRACT_BUILD` so `bridge.js` requests `compiler/worker.js?v=<buildId>` too. `index.html` stays `no-cache`.
 
 Keys are forwarded per request and never stored server-side.
 

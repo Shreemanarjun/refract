@@ -185,13 +185,16 @@ String _providerError(AiProviderPreset provider, int status, String bodyText) {
 
   if (provider.id == 'opencode-go') {
     if (status == 404) {
-      return 'OpenCode Go proxy was not found (404). Deploy the included Netlify function (/api/ai/opencode-go) or pick ChatGPT or Claude in Settings.';
+      return 'OpenCode Go relay was not found (404). Use the bundled Refract server (/api/ai/opencode-go) or pick ChatGPT or Claude in Settings.';
     }
     if (status == 401) return 'OpenCode Go rejected the API key (401). Check it in Settings.';
     if (status == 402 || status == 403) {
       return 'OpenCode Go refused the request ($status). Check that your Go subscription is active in the OpenCode Console$suffix';
     }
     if (status == 429) return 'OpenCode Go is rate-limiting requests (429). Try again in a moment.';
+    if (status >= 500) {
+      return 'OpenCode Go had a server error ($status)$suffix. This is usually temporary — click Retry, or try another model in Settings.';
+    }
     return 'OpenCode Go request failed ($status)$suffix';
   }
 
