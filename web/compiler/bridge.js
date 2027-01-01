@@ -4367,6 +4367,7 @@
           ...runtime,
           workerUrl: new URL("compiler/worker.js", document.baseURI).href,
           maxRetries: 4,
+          enableLazyFS: false,
           onProgress: (stage, detail) => emit({ type: "progress", stage, detail }),
           onLog: (message) => emit({ type: "log", message: String(message).slice(0, 500) })
         });

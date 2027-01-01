@@ -1,0 +1,284 @@
+/// pdfLaTeX compatibility helpers.
+///
+/// Siglum's browser build of XeLaTeX currently cannot initialize its font
+/// database (`internal error; cannot read font names`). Rather than failing
+/// documents that use XeLaTeX-only font setup, Refract can strip that setup
+/// and compile with pdfLaTeX, which supports the vast majority of LaTeX
+/// documents once `fontspec`/`unicode-math` declarations are removed.
+class LatexCompatResult {
+  const LatexCompatResult({
+    required this.source,
+    this.removedPackages = const [],
+    this.removedCommands = 0,
+    this.unicodeReplacements = 0,
+  });
+
+  final String source;
+  final List<String> removedPackages;
+  final int removedCommands;
+  final int unicodeReplacements;
+
+  bool get changed => removedPackages.isNotEmpty || removedCommands > 0 || unicodeReplacements > 0;
+
+  String get summary {
+    final parts = <String>[];
+    if (removedPackages.isNotEmpty) parts.add('removed ${removedPackages.toSet().join(', ')}');
+    if (removedCommands > 0) parts.add('$removedCommands font command${removedCommands == 1 ? '' : 's'}');
+    if (unicodeReplacements > 0) parts.add('$unicodeReplacements Unicode symbol${unicodeReplacements == 1 ? '' : 's'}');
+    return parts.join(', ');
+  }
+}
+
+/// Packages that only work with XeLaTeX/LuaLaTeX and stop pdfLaTeX.
+const _xelatexOnlyPackages = {
+  'fontspec',
+  'unicode-math',
+  'polyglossia',
+  'xeCJK',
+  'xeCJKfntef',
+  'mathspec',
+};
+
+/// Commands that configure fonts/languages through fontspec, polyglossia or xeCJK.
+const _xelatexOnlyCommands = {
+  'setmainfont',
+  'setsansfont',
+  'setmonofont',
+  'setmathfont',
+  'setmathrm',
+  'setboldmathrm',
+  'setromanfont',
+  'setmathsf',
+  'setmathtt',
+  'defaultfontfeatures',
+  'defaultCJKfontfeatures',
+  'fontspec',
+  'newfontfamily',
+  'newfontface',
+  'newunicodefont',
+  'addfontfeature',
+  'addfontfeatures',
+  'setdefaultlanguage',
+  'setotherlanguage',
+  'setotherlanguages',
+  'setmainlanguage',
+  'babelfont',
+  'setCJKmainfont',
+  'setCJKsansfont',
+  'setCJKmonofont',
+  'setCJKfamilyfont',
+  'newCJKfontfamily',
+};
+
+final _xelatexIndicator = RegExp(
+  r'\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*(?:fontspec|unicode-math|polyglossia|xeCJK|mathspec)[^}]*\}'
+  r'|\\(?:setmainfont|setsansfont|setmonofont|setmathfont|setromanfont|setmathrm|newfontfamily|newfontface|fontspec|defaultfontfeatures)\b',
+);
+
+bool needsXelatexCompatibility(String source) => _xelatexIndicator.hasMatch(source);
+
+const _unicodeReplacements = <String, String>{
+  'α': r'\ensuremath{\alpha}',
+  'β': r'\ensuremath{\beta}',
+  'γ': r'\ensuremath{\gamma}',
+  'δ': r'\ensuremath{\delta}',
+  'ε': r'\ensuremath{\epsilon}',
+  'ζ': r'\ensuremath{\zeta}',
+  'η': r'\ensuremath{\eta}',
+  'θ': r'\ensuremath{\theta}',
+  'ι': r'\ensuremath{\iota}',
+  'κ': r'\ensuremath{\kappa}',
+  'λ': r'\ensuremath{\lambda}',
+  'μ': r'\ensuremath{\mu}',
+  'ν': r'\ensuremath{\nu}',
+  'ξ': r'\ensuremath{\xi}',
+  'π': r'\ensuremath{\pi}',
+  'ρ': r'\ensuremath{\rho}',
+  'σ': r'\ensuremath{\sigma}',
+  'τ': r'\ensuremath{\tau}',
+  'φ': r'\ensuremath{\phi}',
+  'χ': r'\ensuremath{\chi}',
+  'ψ': r'\ensuremath{\psi}',
+  'ω': r'\ensuremath{\omega}',
+  'Γ': r'\ensuremath{\Gamma}',
+  'Δ': r'\ensuremath{\Delta}',
+  'Θ': r'\ensuremath{\Theta}',
+  'Λ': r'\ensuremath{\Lambda}',
+  'Ξ': r'\ensuremath{\Xi}',
+  'Π': r'\ensuremath{\Pi}',
+  'Σ': r'\ensuremath{\Sigma}',
+  'Φ': r'\ensuremath{\Phi}',
+  'Ψ': r'\ensuremath{\Psi}',
+  'Ω': r'\ensuremath{\Omega}',
+  '≤': r'\ensuremath{\leq}',
+  '≥': r'\ensuremath{\geq}',
+  '≠': r'\ensuremath{\neq}',
+  '≈': r'\ensuremath{\approx}',
+  '≡': r'\ensuremath{\equiv}',
+  '∈': r'\ensuremath{\in}',
+  '∉': r'\ensuremath{\notin}',
+  '⊂': r'\ensuremath{\subset}',
+  '⊆': r'\ensuremath{\subseteq}',
+  '∪': r'\ensuremath{\cup}',
+  '∩': r'\ensuremath{\cap}',
+  '→': r'\ensuremath{\rightarrow}',
+  '←': r'\ensuremath{\leftarrow}',
+  '↔': r'\ensuremath{\leftrightarrow}',
+  '⇒': r'\ensuremath{\Rightarrow}',
+  '⇔': r'\ensuremath{\Leftrightarrow}',
+  '∞': r'\ensuremath{\infty}',
+  '∑': r'\ensuremath{\sum}',
+  '∏': r'\ensuremath{\prod}',
+  '∫': r'\ensuremath{\int}',
+  '√': r'\ensuremath{\sqrt{}}',
+  '∂': r'\ensuremath{\partial}',
+  '∇': r'\ensuremath{\nabla}',
+  '±': r'\ensuremath{\pm}',
+  '×': r'\ensuremath{\times}',
+  '÷': r'\ensuremath{\div}',
+  '·': r'\ensuremath{\cdot}',
+  '−': r'\ensuremath{-}',
+  '∉': r'\ensuremath{\notin}',
+  '\u00a0': '~',
+  '\u2013': '--',
+  '\u2014': '---',
+  '\u2018': '`',
+  '\u2019': "'",
+  '\u201c': '``',
+  '\u201d': "''",
+  '\u2026': r'\ldots{}',
+};
+
+int _findClosing(String source, int openIndex, String open, String close) {
+  var depth = 0;
+  for (var i = openIndex; i < source.length; i++) {
+    final ch = source[i];
+    if (ch == r'\') {
+      i += 1;
+      continue;
+    }
+    if (ch == open) depth += 1;
+    if (ch == close) {
+      depth -= 1;
+      if (depth == 0) return i;
+    }
+  }
+  return -1;
+}
+
+String _stripXelatexPackages(String source, List<String> removed) {
+  final command = RegExp(r'\\(?:usepackage|RequirePackage)(\s*\[[^\]]*\])?\s*\{([^}]*)\}');
+  return source.replaceAllMapped(command, (match) {
+    final options = match.group(1) ?? '';
+    final packages = match.group(2)!.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    final kept = <String>[];
+    for (final package in packages) {
+      if (_xelatexOnlyPackages.contains(package)) {
+        removed.add(package);
+      } else {
+        kept.add(package);
+      }
+    }
+    if (kept.length == packages.length) return match.group(0)!;
+    if (kept.isEmpty) return '';
+    return '\\usepackage$options{${kept.join(',')}}';
+  });
+}
+
+String _stripXelatexCommands(String source, List<String> removedCommands) {
+  final command = RegExp(r'\\([A-Za-z@]+)');
+  final buffer = StringBuffer();
+  var cursor = 0;
+  while (cursor < source.length) {
+    final match = command.firstMatch(source.substring(cursor));
+    if (match == null) {
+      buffer.write(source.substring(cursor));
+      break;
+    }
+    final start = cursor + match.start;
+    final name = match.group(1)!;
+    if (!_xelatexOnlyCommands.contains(name)) {
+      buffer.write(source.substring(cursor, cursor + match.end));
+      cursor += match.end;
+      continue;
+    }
+    buffer.write(source.substring(cursor, start));
+    var end = cursor + match.end;
+    // Consume an optional control-sequence argument (\newfontfamily\foo{...}),
+    // followed by any optional [..] and mandatory {..} groups (with nesting).
+    var scan = end;
+    while (scan < source.length) {
+      final ch = source[scan];
+      if (ch == ' ' || ch == '\t') {
+        scan += 1;
+        continue;
+      }
+      if (ch == r'\') {
+        final cs = RegExp(r'\\[A-Za-z@]+').matchAsPrefix(source, scan);
+        if (cs == null) break;
+        scan = cs.end;
+        end = scan;
+        continue;
+      }
+      if (ch == '[') {
+        final close = _findClosing(source, scan, '[', ']');
+        if (close == -1) break;
+        scan = close + 1;
+        end = scan;
+        continue;
+      }
+      if (ch == '{') {
+        final close = _findClosing(source, scan, '{', '}');
+        if (close == -1) break;
+        scan = close + 1;
+        end = scan;
+        continue;
+      }
+      break;
+    }
+    removedCommands.add(name);
+    cursor = end;
+  }
+  return buffer.toString();
+}
+
+/// Rewrites a XeLaTeX-leaning source file so pdfLaTeX can compile it.
+LatexCompatResult makePdfLatexCompatible(String source) {
+  final removedPackages = <String>[];
+  final removedCommands = <String>[];
+  var text = _stripXelatexPackages(source, removedPackages);
+  text = _stripXelatexCommands(text, removedCommands);
+  var replacements = 0;
+  final buffer = StringBuffer();
+  for (final rune in text.runes) {
+    final ch = String.fromCharCode(rune);
+    final replacement = _unicodeReplacements[ch];
+    if (replacement != null) {
+      buffer.write(replacement);
+      replacements += 1;
+    } else {
+      buffer.write(ch);
+    }
+  }
+  // Tidy up lines that only held a removed command, collapsing 3+ blank lines.
+  var cleaned = buffer.toString().replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n{4,}'), '\n\n');
+  return LatexCompatResult(
+    source: cleaned,
+    removedPackages: removedPackages,
+    removedCommands: removedCommands.length,
+    unicodeReplacements: replacements,
+  );
+}
+
+/// True when a failed compile is the known browser XeLaTeX font-database failure.
+bool isXelatexEngineFailure({required String error, required String log}) {
+  final combined = '$error\n$log';
+  return combined.contains('cannot read font names') ||
+      (combined.contains('This is XeTeX') && error.contains('exit code 3'));
+}
+
+/// Converts a XeLaTeX-engine failure into a useful user-facing explanation.
+String explainXelatexFailure({required String error, required String log}) {
+  if (!isXelatexEngineFailure(error: error, log: log)) return error;
+  return 'XeLaTeX could not start in this browser build of TeX Live (its font database reported "cannot read font names"). Refract automatically retries with pdfLaTeX compatibility mode.';
+}
